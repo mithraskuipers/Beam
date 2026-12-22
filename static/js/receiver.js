@@ -9,11 +9,6 @@
   const statusPill = document.getElementById("statusPill");
   const statusText = document.getElementById("statusText");
 
-  const connectPanel = document.getElementById("connectPanel");
-  const toggleConnectBtn = document.getElementById("toggleConnectBtn");
-  const qrImg = document.getElementById("qrImg");
-  const senderUrlEl = document.getElementById("senderUrl");
-
   const toggleSelectBtn = document.getElementById("toggleSelectBtn");
   const downloadAllBtn = document.getElementById("downloadAllBtn");
   const clearAllBtn = document.getElementById("clearAllBtn");
@@ -435,20 +430,6 @@
     if (e.key === "ArrowLeft") stepLightbox(-1);
     if (e.key === "ArrowRight") stepLightbox(1);
   });
-
-  // ---------------------------------------------------------------- connect panel
-
-  toggleConnectBtn.addEventListener("click", () => {
-    connectPanel.hidden = !connectPanel.hidden;
-  });
-
-  fetch("/api/info")
-    .then((r) => r.json())
-    .then((info) => {
-      senderUrlEl.textContent = info.sender_url.replace(/^https?:\/\//, "");
-      qrImg.src = "/api/qr";
-    })
-    .catch(() => {});
 
   // ---------------------------------------------------------------- socket + initial load
 

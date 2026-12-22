@@ -3,13 +3,17 @@ import ipaddress
 import json
 import mimetypes
 import os
+import secrets
 import socket
+import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from flask import Flask, jsonify, render_template, request, send_file, send_from_directory
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from flask import Flask, jsonify, redirect, render_template, request, send_file, send_from_directory, session, url_for
 from flask_socketio import SocketIO
 from werkzeug.utils import secure_filename
 
@@ -17,6 +21,7 @@ BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = BASE_DIR / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 ITEMS_FILE = UPLOAD_DIR / "_items.json"
+AUTH_FILE = BASE_DIR / ".beam_auth.json"
 
 PORT = 5050
 TLS_CERT = os.environ.get("BEAM_TLS_CERT")
@@ -27,15 +32,68 @@ MAX_SNIPPET_CHARS = 200_000
 SNIPPET_LANGUAGES = {"text", "javascript", "python", "json", "html", "css", "sql", "bash", "typescript", "markdown"}
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("BEAM_SECRET_KEY") or secrets.token_hex(32)
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1 GB per upload
 app.config["JSON_SORT_KEYS"] = False
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = URL_SCHEME == "https"
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
+app.config["SESSION_REFRESH_EACH_REQUEST"] = False
+password_hasher = PasswordHasher()
+login_failures = {}
 
 socketio = SocketIO(
     app,
-    cors_allowed_origins="*",
     async_mode="threading",
     max_http_buffer_size=1024 * 1024 * 1024,
 )
+
+
+@socketio.on("connect")
+def authorize_socket_connection(auth=None):
+    if password_protection_enabled() and not session.get("beam_authenticated"):
+        return False
+
+
+def password_hash():
+    if not AUTH_FILE.exists():
+        return None
+    try:
+        data = json.loads(AUTH_FILE.read_text(encoding="utf-8"))
+        value = data.get("password_hash") if isinstance(data, dict) else None
+        if not isinstance(value, str) or not value.startswith("$argon2id$"):
+            raise ValueError("Password settings file is invalid")
+        return value
+    except (OSError, json.JSONDecodeError, ValueError) as error:
+        raise RuntimeError(f"Could not read Beam password settings: {error}") from error
+
+
+def password_protection_enabled():
+    return AUTH_FILE.exists()
+
+
+def write_password_hash(value):
+    temporary = AUTH_FILE.with_suffix(".tmp")
+    temporary.write_text(json.dumps({"password_hash": value}), encoding="utf-8")
+    try:
+        temporary.chmod(0o600)
+    except OSError:
+        pass
+    os.replace(temporary, AUTH_FILE)
+
+
+@app.before_request
+def require_authentication():
+    if password_protection_enabled() and URL_SCHEME != "https":
+        return "Beam password protection requires HTTPS. Restart Beam with HTTPS enabled.", 503
+    if not password_protection_enabled() or session.get("beam_authenticated"):
+        return None
+    if request.endpoint in {"static", "auth_page", "auth_login"}:
+        return None
+    if request.path.startswith("/api/") or request.path == "/upload" or request.path.startswith("/uploads/"):
+        return jsonify({"error": "Authentication required", "login_url": url_for("auth_page")}), 401
+    return redirect(url_for("auth_page"))
 
 
 # ---------------------------------------------------------------------------
@@ -161,7 +219,108 @@ def create_local_tls_certificate():
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", password_enabled=password_protection_enabled())
+
+
+@app.route("/auth")
+def auth_page():
+    if not password_protection_enabled():
+        return redirect(url_for("index"))
+    return render_template("auth.html")
+
+
+@app.route("/api/auth/login", methods=["POST"])
+def auth_login():
+    if not password_protection_enabled():
+        return jsonify({"error": "Password protection is not enabled"}), 400
+
+    now = time.monotonic()
+    address = request.remote_addr or "unknown"
+    attempts, blocked_until = login_failures.get(address, (0, 0.0))
+    if blocked_until > now:
+        return jsonify({"error": "Too many attempts. Wait a minute and try again."}), 429
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Expected a JSON object"}), 400
+    candidate = data.get("password", "")
+    encoded = password_hash()
+    valid = False
+    if isinstance(candidate, str) and len(candidate) <= 1024 and encoded:
+        try:
+            valid = password_hasher.verify(encoded, candidate)
+        except (VerifyMismatchError, VerificationError, InvalidHashError):
+            valid = False
+
+    if not valid:
+        attempts += 1
+        login_failures[address] = (attempts, now + 60 if attempts >= 5 else 0.0)
+        return jsonify({"error": "Incorrect password"}), 401
+
+    login_failures.pop(address, None)
+    if password_hasher.check_needs_rehash(encoded):
+        write_password_hash(password_hasher.hash(candidate))
+    session.clear()
+    session.permanent = True
+    session["beam_authenticated"] = True
+    return jsonify({"ok": True})
+
+
+@app.route("/api/auth/password", methods=["POST"])
+def configure_password():
+    if URL_SCHEME != "https":
+        return jsonify({"error": "Enable HTTPS before setting a password. HTTP does not encrypt passwords in transit."}), 400
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Expected a JSON object"}), 400
+    current_hash = password_hash()
+    current_password = data.get("current_password", "")
+
+    if current_hash:
+        if not session.get("beam_authenticated"):
+            return jsonify({"error": "Authentication required"}), 401
+        if not isinstance(current_password, str) or len(current_password) > 1024:
+            current_password = ""
+        try:
+            password_hasher.verify(current_hash, current_password)
+        except (VerifyMismatchError, VerificationError, InvalidHashError):
+            return jsonify({"error": "Current password is incorrect"}), 401
+    else:
+        try:
+            is_local_setup = ipaddress.ip_address(request.remote_addr or "").is_loopback
+        except ValueError:
+            is_local_setup = False
+        if not is_local_setup:
+            return jsonify({"error": "Enable password protection from the computer running Beam."}), 403
+
+    if data.get("disable") is True:
+        if not current_hash:
+            return jsonify({"error": "Password protection is already off"}), 400
+        AUTH_FILE.unlink(missing_ok=True)
+        session.clear()
+        return jsonify({"ok": True, "enabled": False})
+
+    new_password = data.get("password", "")
+    confirmation = data.get("confirm_password", "")
+    if not isinstance(new_password, str) or len(new_password) < 12:
+        return jsonify({"error": "Use a password or passphrase with at least 12 characters."}), 400
+    if len(new_password) > 1024:
+        return jsonify({"error": "Password is too long."}), 400
+    if new_password != confirmation:
+        return jsonify({"error": "The passwords do not match."}), 400
+
+    write_password_hash(password_hasher.hash(new_password))
+    session.clear()
+    session.permanent = True
+    session["beam_authenticated"] = True
+    return jsonify({"ok": True, "enabled": True})
+
+
+@app.route("/api/auth/logout", methods=["POST"])
+def auth_logout():
+    session.clear()
+    return jsonify({"ok": True})
 
 
 @app.route("/send")
@@ -178,25 +337,12 @@ def receive_page():
 # API
 # ---------------------------------------------------------------------------
 
-@app.route("/api/info")
-def api_info():
-    ip = get_lan_ip()
-    return jsonify(
-        {
-            "lan_ip": ip,
-            "port": PORT,
-            "sender_url": f"{URL_SCHEME}://{ip}:{PORT}/send",
-            "receiver_url": f"{URL_SCHEME}://{ip}:{PORT}/receive",
-        }
-    )
-
-
 @app.route("/api/qr")
 def api_qr():
     import qrcode
 
     ip = get_lan_ip()
-    url = f"{URL_SCHEME}://{ip}:{PORT}/send"
+    url = f"{URL_SCHEME}://{ip}:{PORT}/"
     img = qrcode.make(url, box_size=8, border=2)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -378,6 +524,10 @@ if __name__ == "__main__":
     elif TLS_CERT and (not Path(TLS_CERT).is_file() or not Path(TLS_KEY).is_file()):
         raise SystemExit("The configured TLS certificate or private key file does not exist.")
 
+    if password_protection_enabled() and URL_SCHEME != "https":
+        raise SystemExit("Beam password protection is configured. Enable HTTPS when starting Beam, or turn off password protection before using HTTP.")
+
+    app.config["SESSION_COOKIE_SECURE"] = URL_SCHEME == "https"
     ip = get_lan_ip()
     print("=" * 56)
     print("  Beam is running")

@@ -1,3 +1,5 @@
 uploads/
 .beam_tls/
+.beam_auth.json
+.beam_auth.tmp
 __pycache__/
