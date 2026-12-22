@@ -18,7 +18,7 @@ Send files between devices on your local network from any browser. No cloud, no 
 
 ## Run
 
-Windows: double-click `start.bat`. It creates a virtual environment, installs dependencies, asks whether to enable HTTPS, and opens the home page at `http://localhost:5050/` by default.
+Windows: double-click `start.bat`. It creates a virtual environment, installs dependencies, asks whether to enable HTTPS, then asks whether to set a password before Beam starts listening. If enabled, enter and confirm the password in the terminal. The browser opens the home page after startup configuration; with HTTPS disabled the address is `http://localhost:5050/`.
 
 Manual:
 
@@ -31,20 +31,21 @@ python app.py
 
 ## Usage
 
-1. Open `http://localhost:5050/` on the device running Beam.
-2. On the device running Beam, choose **Receive**. Scan the home-page QR code with the other device; it opens Beam’s home page, where you can choose **Send**.
+1. On the device running Beam, open the home page and choose **Receive**.
+2. On the sending device, scan the home-page QR code or open the **Network page** address printed in the terminal. Do not use `localhost` on the sending device; that points back to itself. Choose **Send** on the Beam home page.
 3. Choose **Files** to send files, or **Text & code** to share a note or snippet. They appear on the receive page as they arrive.
-4. To require a password, start Beam with HTTPS enabled, then set the password in the home-page **Password protection** section. Other devices will need that password to use Beam. Use **Lock this device** to sign out from the current browser, or enter the current password to change or disable protection.
+4. To require a password before Beam becomes reachable, choose **Y** for HTTPS and **Y** at the startup password prompt. Other devices will need that password to use Beam. You can later change or disable protection from the home-page **Password protection** section. Use **Lock this device** to sign out from the current browser.
 
 ## Notes
 
 - Uploads are stored in `uploads/` (git-ignored).
 - Zip downloads are built in memory, so very large batches need enough free RAM.
 - The server listens on all interfaces on port 5050. Password protection is optional and requires HTTPS; without it, anyone who can reach the service can use it.
-- Passwords are never stored in reversible form. Beam stores an Argon2id hash with a random salt in the ignored `.beam_auth.json` file. Sessions expire after 12 hours and are cleared when the server restarts. The first password must be configured from the computer running Beam. Once enabled, Beam refuses to start over HTTP until HTTPS is enabled.
+- Passwords are never stored in reversible form. Beam stores an Argon2id hash with a random salt in the ignored `.beam_auth.json` file. Sessions expire after 12 hours and are cleared when the server restarts. The first password must be configured in the startup terminal or from the computer running Beam. Once enabled, Beam refuses to start over HTTP until HTTPS is enabled.
 - If you forget the password, stop Beam and delete `.beam_auth.json` to turn password protection off, then restart it.
 - By default, browser traffic uses HTTP. On Windows, choose **Y** at the `start.bat` prompt and Beam creates a local certificate automatically. The certificate and private key are cached in `.beam_tls/` and are not served by the app. For manual startup, set `BEAM_AUTO_HTTPS=1`; custom certificates can still be supplied with `BEAM_TLS_CERT` and `BEAM_TLS_KEY`.
 - A locally generated certificate is self-signed, so browsers may show a trust warning on each device. Beam prints the certificate's SHA-256 fingerprint so you can verify it before installing/trusting it. Proceeding past the warning encrypts traffic but does not authenticate the server against an active network attacker. The home page shows whether the current connection uses HTTPS.
+- When connecting from another device, use the `Network page` IP printed at startup or scan the home-page QR. If the browser times out, allow Python/Beam through the host computer's firewall on the private network and confirm both devices are on the same network. A certificate warning is separate from a network timeout.
 - Example in PowerShell:
 
   ```powershell

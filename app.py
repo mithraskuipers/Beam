@@ -1,11 +1,15 @@
 import io
+import getpass
 import ipaddress
 import json
 import mimetypes
 import os
 import secrets
 import socket
+import sys
+import threading
 import time
+import webbrowser
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -81,6 +85,43 @@ def write_password_hash(value):
     except OSError:
         pass
     os.replace(temporary, AUTH_FILE)
+
+
+def configure_startup_password():
+    if password_protection_enabled():
+        try:
+            password_hash()
+        except RuntimeError as error:
+            raise SystemExit(str(error)) from error
+        return
+    if not sys.stdin.isatty():
+        raise SystemExit("No password is configured. Start Beam from an interactive terminal to choose whether to enable password protection.")
+
+    print("\nOptional network password protection")
+    print("Without a password, anyone on your local network can use Beam.")
+    enable = input("Enable password protection before Beam starts? (y/N): ").strip().lower()
+    if enable != "y":
+        print("Starting Beam without a password.\n")
+        return
+    if URL_SCHEME != "https":
+        raise SystemExit("Password protection requires HTTPS. Restart Beam and enable HTTPS first.")
+
+    for _ in range(3):
+        password = getpass.getpass("Set a password (at least 12 characters): ")
+        if len(password) < 12:
+            print("Use at least 12 characters.\n")
+            continue
+        if len(password) > 1024:
+            print("Password is too long.\n")
+            continue
+        confirmation = getpass.getpass("Confirm password: ")
+        if password != confirmation:
+            print("The passwords do not match. Try again.\n")
+            continue
+        write_password_hash(password_hasher.hash(password))
+        print("Password protection is enabled.\n")
+        return
+    raise SystemExit("Password was not set. Beam has not started.")
 
 
 @app.before_request
@@ -527,11 +568,13 @@ if __name__ == "__main__":
     if password_protection_enabled() and URL_SCHEME != "https":
         raise SystemExit("Beam password protection is configured. Enable HTTPS when starting Beam, or turn off password protection before using HTTP.")
 
+    configure_startup_password()
     app.config["SESSION_COOKIE_SECURE"] = URL_SCHEME == "https"
     ip = get_lan_ip()
     print("=" * 56)
     print("  Beam is running")
     print(f"  Home page:      {URL_SCHEME}://localhost:{PORT}/")
+    print(f"  Network page:   {URL_SCHEME}://{ip}:{PORT}/")
     print(f"  Receive page:  {URL_SCHEME}://localhost:{PORT}/receive")
     print(f"  Send page:     {URL_SCHEME}://{ip}:{PORT}/send")
     if TLS_CERT:
@@ -543,4 +586,5 @@ if __name__ == "__main__":
     print("  Press CTRL+C to stop.")
     print("=" * 56)
     ssl_context = (TLS_CERT, TLS_KEY) if TLS_CERT and TLS_KEY else None
+    threading.Timer(1.5, lambda: webbrowser.open(f"{URL_SCHEME}://localhost:{PORT}/")).start()
     socketio.run(app, host="0.0.0.0", port=PORT, debug=False, allow_unsafe_werkzeug=True, ssl_context=ssl_context)

@@ -6,7 +6,6 @@ cd /d "%~dp0"
 set "BEAM_TLS_CERT="
 set "BEAM_TLS_KEY="
 set "BEAM_AUTO_HTTPS="
-set "BEAM_URL_SCHEME=http"
 
 set VENV_DIR=%~dp0venv
 set PY_CMD=
@@ -54,7 +53,6 @@ set "ENABLE_HTTPS="
 set /p "ENABLE_HTTPS=Enable HTTPS for this session? (y/N):"
 if /i "!ENABLE_HTTPS!"=="Y" (
     set "BEAM_AUTO_HTTPS=1"
-    set "BEAM_URL_SCHEME=https"
 )
 
 "%VENV_PY%" -m pip install --upgrade pip --quiet --disable-pip-version-check
@@ -72,8 +70,6 @@ echo.
 echo Starting Beam...
 echo   Closing this window stops the server.
 echo.
-
-start "" cmd /c "timeout /t 2 /nobreak >nul & start "" "%BEAM_URL_SCHEME%://localhost:5050/""
 
 "%VENV_PY%" "%~dp0app.py"
 
