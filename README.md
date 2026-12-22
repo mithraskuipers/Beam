@@ -17,7 +17,7 @@ Send files between devices on your local network from any browser. No cloud, no 
 
 ## Run
 
-Windows: double-click `start.bat`. It creates a virtual environment, installs dependencies and opens the receive page.
+Windows: double-click `start.bat`. It creates a virtual environment, installs dependencies, asks whether to enable HTTPS, and opens the home page at `http://localhost:5050/` by default.
 
 Manual:
 
@@ -30,7 +30,7 @@ python app.py
 
 ## Usage
 
-1. Open `http://localhost:5050/receive` on the receiving device.
+1. Open `http://localhost:5050/` on the receiving device. The home page links to Send and Receive.
 2. On the sending device, open the send URL shown in the terminal, or click "Add device" for a QR code.
 3. Choose **Files** to send files, or **Text & code** to share a note or snippet. They appear on the receive page as they arrive.
 
@@ -39,7 +39,7 @@ python app.py
 - Uploads are stored in `uploads/` (git-ignored).
 - Zip downloads are built in memory, so very large batches need enough free RAM.
 - The server listens on all interfaces on port 5050 with no authentication, so only use it on networks you trust.
-- By default, browser traffic uses HTTP. To enable HTTPS, set `BEAM_TLS_CERT` and `BEAM_TLS_KEY` to a certificate and matching private key before starting Beam. The certificate must be trusted by every device and valid for the host name or IP used in the Beam link.
+- By default, browser traffic uses HTTP. On Windows, choose **Y** at the `start.bat` prompt to enable HTTPS for that run, then enter the certificate and matching private key paths. For manual startup, set `BEAM_TLS_CERT` and `BEAM_TLS_KEY` before starting Beam. The certificate must be trusted by every device and valid for the host name or IP used in the Beam link. The home page shows whether the current connection uses HTTPS.
 - Example in PowerShell:
 
   ```powershell

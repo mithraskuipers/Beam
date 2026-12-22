@@ -48,6 +48,21 @@
   animation: rise-in 550ms var(--ease-out) 140ms both;
 }
 
+.transport-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: -22px 0 30px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.transport-dot { width: 7px; height: 7px; border-radius: 50%; background: #FF9F0A; }
+.transport-status.secure .transport-dot { background: #34C759; }
+
 @keyframes rise-in {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }

@@ -3,6 +3,10 @@ setlocal enabledelayedexpansion
 title Beam
 cd /d "%~dp0"
 
+set "BEAM_TLS_CERT="
+set "BEAM_TLS_KEY="
+set "BEAM_URL_SCHEME=http"
+
 set VENV_DIR=%~dp0venv
 set PY_CMD=
 
@@ -41,6 +45,30 @@ if not exist "%VENV_DIR%\Scripts\python.exe" (
 
 set VENV_PY=%VENV_DIR%\Scripts\python.exe
 
+echo.
+echo Optional HTTPS transport encryption
+echo   Default: HTTP. HTTPS needs a trusted certificate and matching private key.
+set /p "ENABLE_HTTPS=Enable HTTPS for this session? (y/N):"
+if /i "!ENABLE_HTTPS!"=="Y" (
+    set /p "TLS_CERT_PATH=Certificate file path (PEM):"
+    set /p "TLS_KEY_PATH=Private key file path (PEM):"
+    if not exist "!TLS_CERT_PATH!" (
+        echo.
+        echo   Certificate file not found.
+        pause
+        exit /b 1
+    )
+    if not exist "!TLS_KEY_PATH!" (
+        echo.
+        echo   Private key file not found.
+        pause
+        exit /b 1
+    )
+    set "BEAM_TLS_CERT=!TLS_CERT_PATH!"
+    set "BEAM_TLS_KEY=!TLS_KEY_PATH!"
+    set "BEAM_URL_SCHEME=https"
+)
+
 "%VENV_PY%" -m pip install --upgrade pip --quiet --disable-pip-version-check
 "%VENV_PY%" -m pip install -r "%~dp0requirements.txt" --quiet --disable-pip-version-check
 if errorlevel 1 (
@@ -57,7 +85,7 @@ echo Starting Beam...
 echo   Closing this window stops the server.
 echo.
 
-start "" cmd /c "timeout /t 2 /nobreak >nul & start "" "http://localhost:5050/receive""
+start "" cmd /c "timeout /t 2 /nobreak >nul & start "" "%BEAM_URL_SCHEME%://localhost:5050/""
 
 "%VENV_PY%" "%~dp0app.py"
 

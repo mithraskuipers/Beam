@@ -294,6 +294,7 @@ if __name__ == "__main__":
     ip = get_lan_ip()
     print("=" * 56)
     print("  Beam is running")
+    print(f"  Home page:      {URL_SCHEME}://localhost:{PORT}/")
     print(f"  Receive page:  {URL_SCHEME}://localhost:{PORT}/receive")
     print(f"  Send page:     {URL_SCHEME}://{ip}:{PORT}/send")
     if TLS_CERT:

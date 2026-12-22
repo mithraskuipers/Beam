@@ -16,6 +16,10 @@
       </div>
       <h1>Beam</h1>
       <p class="lede">Send photos, videos and files between devices on your network instantly. Pick a side to get started.</p>
+      <p class="transport-status {{ 'secure' if request.is_secure else 'insecure' }}">
+        <span class="transport-dot" aria-hidden="true"></span>
+        {{ 'HTTPS connection encrypted in transit' if request.is_secure else 'HTTP connection is not encrypted in transit' }}
+      </p>
 
       <div class="choice-grid">
         <a class="choice-card send" href="{{ url_for('send_page') }}">
