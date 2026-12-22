@@ -1,6 +1,7 @@
 import io
 import json
 import mimetypes
+import os
 import socket
 import zipfile
 from datetime import datetime
@@ -17,6 +18,9 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 ITEMS_FILE = UPLOAD_DIR / "_items.json"
 
 PORT = 5050
+TLS_CERT = os.environ.get("BEAM_TLS_CERT")
+TLS_KEY = os.environ.get("BEAM_TLS_KEY")
+URL_SCHEME = "https" if TLS_CERT and TLS_KEY else "http"
 MAX_SNIPPET_CHARS = 200_000
 SNIPPET_LANGUAGES = {"text", "javascript", "python", "json", "html", "css", "sql", "bash", "typescript", "markdown"}
 
@@ -101,8 +105,8 @@ def api_info():
         {
             "lan_ip": ip,
             "port": PORT,
-            "sender_url": f"http://{ip}:{PORT}/send",
-            "receiver_url": f"http://{ip}:{PORT}/receive",
+            "sender_url": f"{URL_SCHEME}://{ip}:{PORT}/send",
+            "receiver_url": f"{URL_SCHEME}://{ip}:{PORT}/receive",
         }
     )
 
@@ -112,7 +116,7 @@ def api_qr():
     import qrcode
 
     ip = get_lan_ip()
-    url = f"http://{ip}:{PORT}/send"
+    url = f"{URL_SCHEME}://{ip}:{PORT}/send"
     img = qrcode.make(url, box_size=8, border=2)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -282,11 +286,20 @@ def download_zip():
 
 
 if __name__ == "__main__":
+    if bool(TLS_CERT) != bool(TLS_KEY):
+        raise SystemExit("Set both BEAM_TLS_CERT and BEAM_TLS_KEY to enable HTTPS.")
+    if TLS_CERT and (not Path(TLS_CERT).is_file() or not Path(TLS_KEY).is_file()):
+        raise SystemExit("The configured TLS certificate or private key file does not exist.")
+
     ip = get_lan_ip()
     print("=" * 56)
     print("  Beam is running")
-    print(f"  Receive page:  http://localhost:{PORT}/receive")
-    print(f"  Send page:     http://{ip}:{PORT}/send")
+    print(f"  Receive page:  {URL_SCHEME}://localhost:{PORT}/receive")
+    print(f"  Send page:     {URL_SCHEME}://{ip}:{PORT}/send")
+    if TLS_CERT:
+        print("  HTTPS is enabled. Make sure the certificate is trusted on each device.")
+        print("  TLS protects data in transit; received files remain unencrypted on this computer.")
     print("  Press CTRL+C to stop.")
     print("=" * 56)
-    socketio.run(app, host="0.0.0.0", port=PORT, debug=False, allow_unsafe_werkzeug=True)
+    ssl_context = (TLS_CERT, TLS_KEY) if TLS_CERT and TLS_KEY else None
+    socketio.run(app, host="0.0.0.0", port=PORT, debug=False, allow_unsafe_werkzeug=True, ssl_context=ssl_context)
