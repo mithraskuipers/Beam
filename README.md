@@ -39,13 +39,13 @@ python app.py
 - Uploads are stored in `uploads/` (git-ignored).
 - Zip downloads are built in memory, so very large batches need enough free RAM.
 - The server listens on all interfaces on port 5050 with no authentication, so only use it on networks you trust.
-- By default, browser traffic uses HTTP. On Windows, choose **Y** at the `start.bat` prompt to enable HTTPS for that run, then enter the certificate and matching private key paths. For manual startup, set `BEAM_TLS_CERT` and `BEAM_TLS_KEY` before starting Beam. The certificate must be trusted by every device and valid for the host name or IP used in the Beam link. The home page shows whether the current connection uses HTTPS.
+- By default, browser traffic uses HTTP. On Windows, choose **Y** at the `start.bat` prompt and Beam creates a local certificate automatically. The certificate and private key are cached in `.beam_tls/` and are not served by the app. For manual startup, set `BEAM_AUTO_HTTPS=1`; custom certificates can still be supplied with `BEAM_TLS_CERT` and `BEAM_TLS_KEY`.
+- A locally generated certificate is self-signed, so browsers may show a trust warning on each device. Beam prints the certificate's SHA-256 fingerprint so you can verify it before installing/trusting it. Proceeding past the warning encrypts traffic but does not authenticate the server against an active network attacker. The home page shows whether the current connection uses HTTPS.
 - Example in PowerShell:
 
   ```powershell
-  $env:BEAM_TLS_CERT = "C:\certs\beam.crt"
-  $env:BEAM_TLS_KEY = "C:\certs\beam.key"
-  .\start.bat
+  $env:BEAM_AUTO_HTTPS = "1"
+  .\venv\Scripts\python.exe app.py
   ```
 
 - HTTPS encrypts data while it travels between devices. Files are still stored unencrypted in `uploads/` on the computer running Beam.

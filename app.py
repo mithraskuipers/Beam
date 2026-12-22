@@ -1,10 +1,11 @@
 import io
+import ipaddress
 import json
 import mimetypes
 import os
 import socket
 import zipfile
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -20,7 +21,8 @@ ITEMS_FILE = UPLOAD_DIR / "_items.json"
 PORT = 5050
 TLS_CERT = os.environ.get("BEAM_TLS_CERT")
 TLS_KEY = os.environ.get("BEAM_TLS_KEY")
-URL_SCHEME = "https" if TLS_CERT and TLS_KEY else "http"
+AUTO_HTTPS = os.environ.get("BEAM_AUTO_HTTPS") == "1"
+URL_SCHEME = "https" if AUTO_HTTPS or (TLS_CERT and TLS_KEY) else "http"
 MAX_SNIPPET_CHARS = 200_000
 SNIPPET_LANGUAGES = {"text", "javascript", "python", "json", "html", "css", "sql", "bash", "typescript", "markdown"}
 
@@ -73,6 +75,84 @@ def get_lan_ip() -> str:
         return "127.0.0.1"
     finally:
         s.close()
+
+
+def create_local_tls_certificate():
+    """Create and cache a self-signed cert for this machine's local addresses."""
+    try:
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+    except ImportError as error:
+        raise RuntimeError("HTTPS certificate generation needs cryptography. Run start.bat or install requirements.txt.") from error
+
+    ip = get_lan_ip()
+    hostname = socket.gethostname()
+    cert_dir = BASE_DIR / ".beam_tls"
+    cert_dir.mkdir(exist_ok=True)
+    cert_path = cert_dir / "beam-local.crt"
+    key_path = cert_dir / "beam-local.key"
+
+    if cert_path.exists() and key_path.exists():
+        try:
+            cert = x509.load_pem_x509_certificate(cert_path.read_bytes())
+            key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
+            cert_public_key = cert.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+            key_public_key = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+            sans = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+            names = set(sans.get_values_for_type(x509.DNSName))
+            addresses = set(sans.get_values_for_type(x509.IPAddress))
+            if (
+                cert_public_key == key_public_key
+                and "localhost" in names
+                and hostname in names
+                and ipaddress.ip_address(ip) in addresses
+                and cert.not_valid_after_utc > datetime.now(timezone.utc)
+            ):
+                fingerprint = cert.fingerprint(hashes.SHA256()).hex(":").upper()
+                return str(cert_path), str(key_path), fingerprint
+        except (OSError, ValueError, x509.ExtensionNotFound):
+            pass
+
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    names = [x509.DNSName("localhost"), x509.DNSName(hostname)]
+    ip_addresses = [ipaddress.ip_address("127.0.0.1")]
+    try:
+        current_ip = ipaddress.ip_address(ip)
+        if current_ip not in ip_addresses:
+            ip_addresses.append(current_ip)
+    except ValueError:
+        pass
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, hostname)])
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(subject)
+        .public_key(private_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=365))
+        .add_extension(x509.SubjectAlternativeName(names + [x509.IPAddress(address) for address in ip_addresses]), critical=False)
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+        .sign(private_key, hashes.SHA256())
+    )
+    key_data = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    cert_data = certificate.public_bytes(serialization.Encoding.PEM)
+    key_path.write_bytes(key_data)
+    cert_path.write_bytes(cert_data)
+    try:
+        key_path.chmod(0o600)
+    except OSError:
+        pass
+    fingerprint = certificate.fingerprint(hashes.SHA256()).hex(":").upper()
+    return str(cert_path), str(key_path), fingerprint
 
 
 # ---------------------------------------------------------------------------
@@ -286,9 +366,16 @@ def download_zip():
 
 
 if __name__ == "__main__":
-    if bool(TLS_CERT) != bool(TLS_KEY):
+    tls_fingerprint = None
+    if AUTO_HTTPS:
+        try:
+            TLS_CERT, TLS_KEY, tls_fingerprint = create_local_tls_certificate()
+        except RuntimeError as error:
+            raise SystemExit(str(error)) from error
+        URL_SCHEME = "https"
+    elif bool(TLS_CERT) != bool(TLS_KEY):
         raise SystemExit("Set both BEAM_TLS_CERT and BEAM_TLS_KEY to enable HTTPS.")
-    if TLS_CERT and (not Path(TLS_CERT).is_file() or not Path(TLS_KEY).is_file()):
+    elif TLS_CERT and (not Path(TLS_CERT).is_file() or not Path(TLS_KEY).is_file()):
         raise SystemExit("The configured TLS certificate or private key file does not exist.")
 
     ip = get_lan_ip()
@@ -298,7 +385,10 @@ if __name__ == "__main__":
     print(f"  Receive page:  {URL_SCHEME}://localhost:{PORT}/receive")
     print(f"  Send page:     {URL_SCHEME}://{ip}:{PORT}/send")
     if TLS_CERT:
-        print("  HTTPS is enabled. Make sure the certificate is trusted on each device.")
+        print("  HTTPS is enabled. The local certificate is self-signed.")
+        if tls_fingerprint:
+            print(f"  Certificate SHA-256 fingerprint: {tls_fingerprint}")
+        print("  Browser trust warnings can be expected until you trust this certificate on each device.")
         print("  TLS protects data in transit; received files remain unencrypted on this computer.")
     print("  Press CTRL+C to stop.")
     print("=" * 56)

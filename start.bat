@@ -5,6 +5,7 @@ cd /d "%~dp0"
 
 set "BEAM_TLS_CERT="
 set "BEAM_TLS_KEY="
+set "BEAM_AUTO_HTTPS="
 set "BEAM_URL_SCHEME=http"
 
 set VENV_DIR=%~dp0venv
@@ -47,25 +48,12 @@ set VENV_PY=%VENV_DIR%\Scripts\python.exe
 
 echo.
 echo Optional HTTPS transport encryption
-echo   Default: HTTP. HTTPS needs a trusted certificate and matching private key.
+echo   Default: HTTP. Choose Y and Beam will create a local certificate automatically.
+echo   Browsers may show a certificate warning on this computer and each device.
+set "ENABLE_HTTPS="
 set /p "ENABLE_HTTPS=Enable HTTPS for this session? (y/N):"
 if /i "!ENABLE_HTTPS!"=="Y" (
-    set /p "TLS_CERT_PATH=Certificate file path (PEM):"
-    set /p "TLS_KEY_PATH=Private key file path (PEM):"
-    if not exist "!TLS_CERT_PATH!" (
-        echo.
-        echo   Certificate file not found.
-        pause
-        exit /b 1
-    )
-    if not exist "!TLS_KEY_PATH!" (
-        echo.
-        echo   Private key file not found.
-        pause
-        exit /b 1
-    )
-    set "BEAM_TLS_CERT=!TLS_CERT_PATH!"
-    set "BEAM_TLS_KEY=!TLS_KEY_PATH!"
+    set "BEAM_AUTO_HTTPS=1"
     set "BEAM_URL_SCHEME=https"
 )
 
