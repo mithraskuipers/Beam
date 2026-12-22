@@ -5,8 +5,9 @@ Send files between devices on your local network from any browser. No cloud, no 
 ## Features
 
 - Pick or drag in any files (up to 1 GB each)
+- Share notes, commands, and code snippets with a language label
 - Files appear live on the receive page
-- Preview, copy images, download singly, as a selection, or all at once as a zip
+- Preview snippets, copy text or images, download singly, as a selection, or all at once as a zip
 - QR code on the receive page for quick pairing with another device
 
 ## Requirements
@@ -31,7 +32,7 @@ python app.py
 
 1. Open `http://localhost:5050/receive` on the receiving device.
 2. On the sending device, open the send URL shown in the terminal, or click "Add device" for a QR code.
-3. Choose files. They show up on the receive page instantly.
+3. Choose **Files** to send files, or **Text & code** to share a note or snippet. They appear on the receive page as they arrive.
 
 ## Notes
 

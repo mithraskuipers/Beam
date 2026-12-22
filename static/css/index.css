@@ -11,14 +11,14 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 24px 20px 60px;
+  padding: 56px 20px 64px;
 }
 
 .landing-mark {
-  width: 64px;
-  height: 64px;
-  border-radius: 20px;
-  background: linear-gradient(135deg, var(--green) 0%, var(--sky) 100%);
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #0A84FF, #0063D1);
   display: grid;
   place-items: center;
   box-shadow: var(--shadow-lift);
@@ -34,7 +34,8 @@
 }
 
 .landing h1 {
-  font-size: clamp(30px, 5vw, 42px);
+  font-size: clamp(34px, 5vw, 48px);
+  letter-spacing: -0.035em;
   margin-bottom: 10px;
   animation: rise-in 550ms var(--ease-out) 80ms both;
 }
@@ -55,7 +56,7 @@
 .choice-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 20px;
+  gap: 14px;
   width: 100%;
   max-width: 620px;
 }
@@ -69,14 +70,14 @@
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  padding: 36px 24px;
+  padding: 28px 22px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 8px 18px rgba(0, 0, 0, 0.04);
   text-decoration: none;
   color: var(--ink);
-  transition: transform 220ms var(--ease-bounce), box-shadow 220ms var(--ease-out), border-color 220ms;
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
   animation: rise-in 550ms var(--ease-out) both;
 }
 
@@ -84,9 +85,9 @@
 .choice-card:nth-child(2) { animation-delay: 270ms; }
 
 .choice-card:hover {
-  transform: translateY(-6px);
-  box-shadow: var(--shadow-lift);
-  border-color: transparent;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.09);
+  border-color: #C7C7CC;
 }
 
 .choice-card:active { transform: translateY(-2px) scale(0.98); }
@@ -94,7 +95,7 @@
 .choice-icon {
   width: 68px;
   height: 68px;
-  border-radius: 22px;
+  border-radius: 16px;
   display: grid;
   place-items: center;
   transition: transform 220ms var(--ease-bounce);
@@ -104,8 +105,8 @@
 
 .choice-icon svg { width: 32px; height: 32px; }
 
-.choice-card.send .choice-icon { background: rgba(127, 176, 105, 0.16); color: var(--green-dark); }
-.choice-card.receive .choice-icon { background: rgba(111, 184, 196, 0.18); color: #3D7C86; }
+.choice-card.send .choice-icon { background: #E8F2FF; color: #007AFF; }
+.choice-card.receive .choice-icon { background: #E9F7FD; color: #087AA8; }
 
 .choice-card h2 { font-size: 20px; }
 .choice-card .choice-desc { font-size: 13.5px; color: var(--ink-muted); text-align: center; line-height: 1.5; }

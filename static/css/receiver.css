@@ -171,6 +171,38 @@
   letter-spacing: 0.03em;
 }
 
+.snippet-face {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 14px;
+  background: #F7F7F8;
+  text-align: left;
+}
+.snippet-language {
+  align-self: flex-start;
+  padding: 4px 8px;
+  border: 1px solid #E5E5EA;
+  border-radius: 999px;
+  background: #fff;
+  color: #6E6E73;
+  font: 600 10px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+}
+.snippet-preview {
+  display: -webkit-box;
+  margin: 12px 0 0;
+  overflow: hidden;
+  color: #3A3A3C;
+  font: 11px/1.55 "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 10;
+}
+
 .card .video-badge {
   position: absolute;
   right: 8px;
@@ -209,6 +241,7 @@
   z-index: 2;
 }
 .card:hover .card-quick-actions { opacity: 1; }
+.card:focus-within .card-quick-actions { opacity: 1; }
 .select-mode .card-quick-actions { opacity: 0 !important; pointer-events: none; }
 
 .card-quick-actions button {
@@ -337,6 +370,24 @@
   border-radius: 20px;
 }
 .lightbox-file svg { width: 48px; height: 48px; color: var(--coral); }
+.lightbox-snippet {
+  width: min(860px, 86vw);
+  max-height: 78vh;
+  padding: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: #1C1C1E;
+  color: #F5F5F7;
+}
+.lightbox-snippet pre {
+  max-height: calc(78vh - 70px);
+  margin: 14px 0 0;
+  overflow: auto;
+  color: #F5F5F7;
+  font: 13px/1.65 "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+  white-space: pre;
+}
 
 .lightbox-topbar {
   position: absolute;
@@ -394,6 +445,18 @@
 @media (max-width: 640px) {
   .lightbox-nav { display: none; }
   .connect-panel { flex-direction: column; text-align: center; }
+}
+
+@media (hover: none) {
+  .card-quick-actions, .card-meta { opacity: 1; }
+  .card-quick-actions button { width: 36px; height: 36px; }
+}
+
+@media (max-width: 560px) {
+  .toolbar-right { width: 100%; }
+  .toolbar-right .btn { flex: 1; padding-inline: 8px; }
+  .gallery { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 10px; }
+  .page { padding-inline: 14px; }
 }
 
 .copy-flash {

@@ -17,6 +17,8 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 ITEMS_FILE = UPLOAD_DIR / "_items.json"
 
 PORT = 5050
+MAX_SNIPPET_CHARS = 200_000
+SNIPPET_LANGUAGES = {"text", "javascript", "python", "json", "html", "css", "sql", "bash", "typescript", "markdown"}
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1 GB per upload
@@ -122,7 +124,51 @@ def api_qr():
 def api_items():
     items = load_items()
     items.sort(key=lambda it: it["timestamp"], reverse=True)
+    for item in items:
+        if item.get("category") == "snippet":
+            try:
+                item["text"] = (UPLOAD_DIR / item["stored_name"]).read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                item["text"] = ""
     return jsonify(items)
+
+
+@app.route("/api/snippets", methods=["POST"])
+def create_snippet():
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Expected a JSON object"}), 400
+
+    text = data.get("text")
+    title = str(data.get("title") or "").strip()[:120]
+    language = data.get("language", "text")
+    if not isinstance(text, str) or not text.strip():
+        return jsonify({"error": "Enter some text or code first."}), 400
+    if len(text) > MAX_SNIPPET_CHARS:
+        return jsonify({"error": "Snippets must be 200,000 characters or fewer."}), 413
+    if not isinstance(language, str) or language not in SNIPPET_LANGUAGES:
+        language = "text"
+
+    uid = uuid4().hex[:10]
+    stored_name = f"{uid}.txt"
+    (UPLOAD_DIR / stored_name).write_text(text, encoding="utf-8")
+    item = {
+        "id": uid,
+        "stored_name": stored_name,
+        "original_name": title or f"{language.title()} snippet.txt",
+        "mimetype": "text/plain",
+        "category": "snippet",
+        "language": language,
+        "size": len(text.encode("utf-8")),
+        "timestamp": datetime.now().astimezone().isoformat(),
+        "url": f"/uploads/{stored_name}",
+        "text": text,
+    }
+    items = load_items()
+    items.append(item)
+    save_items(items)
+    socketio.emit("new_item", item)
+    return jsonify(item), 201
 
 
 @app.route("/uploads/<path:filename>")
@@ -220,7 +266,7 @@ def download_zip():
             path = UPLOAD_DIR / it["stored_name"]
             if not path.exists():
                 continue
-            name = it["original_name"]
+            name = Path(it["original_name"].replace("\\", "/")).name or "file"
             while name in used_names:
                 name = f"_{name}"
             used_names.add(name)

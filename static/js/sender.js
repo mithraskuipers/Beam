@@ -5,6 +5,16 @@
   const fileInput = document.getElementById("fileInput");
   const queueSection = document.getElementById("queueSection");
   const queueEl = document.getElementById("queue");
+  const filesTab = document.getElementById("filesTab");
+  const snippetTab = document.getElementById("snippetTab");
+  const filesPanel = document.getElementById("filesPanel");
+  const snippetPanel = document.getElementById("snippetPanel");
+  const snippetForm = document.getElementById("snippetForm");
+  const snippetTitle = document.getElementById("snippetTitle");
+  const snippetText = document.getElementById("snippetText");
+  const snippetLanguage = document.getElementById("snippetLanguage");
+  const snippetCount = document.getElementById("snippetCount");
+  const sendSnippetBtn = document.getElementById("sendSnippetBtn");
 
   const statusPill = document.getElementById("statusPill");
   const statusText = document.getElementById("statusText");
@@ -33,6 +43,63 @@
   socket.on("disconnect", () => {
     statusPill.classList.remove("online");
     statusText.textContent = "Offline";
+  });
+
+  function chooseTab(tab) {
+    const snippets = tab === snippetTab;
+    filesTab.classList.toggle("active", !snippets);
+    snippetTab.classList.toggle("active", snippets);
+    filesTab.setAttribute("aria-selected", String(!snippets));
+    snippetTab.setAttribute("aria-selected", String(snippets));
+    filesPanel.hidden = snippets;
+    snippetPanel.hidden = !snippets;
+    if (snippets) snippetText.focus();
+  }
+  filesTab.addEventListener("click", () => chooseTab(filesTab));
+  snippetTab.addEventListener("click", () => chooseTab(snippetTab));
+  [filesTab, snippetTab].forEach((tab) => tab.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      const next = tab === filesTab ? snippetTab : filesTab;
+      chooseTab(next);
+      next.focus();
+    }
+  }));
+
+  snippetText.addEventListener("input", () => {
+    snippetCount.textContent = `${snippetText.value.length.toLocaleString()} / 200,000`;
+  });
+  snippetForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = snippetText.value;
+    if (!text.trim()) {
+      snippetText.focus();
+      return;
+    }
+    sendSnippetBtn.disabled = true;
+    sendSnippetBtn.textContent = "Sending…";
+    try {
+      const response = await fetch("/api/snippets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: snippetTitle.value,
+          language: snippetLanguage.value,
+          text,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not send this snippet.");
+      toast("Snippet sent");
+      snippetForm.reset();
+      snippetCount.textContent = "0 / 200,000";
+      snippetText.focus();
+    } catch (error) {
+      toast(error.message || "Could not send this snippet.");
+    } finally {
+      sendSnippetBtn.disabled = false;
+      sendSnippetBtn.textContent = "Send snippet";
+    }
   });
 
   // ---------------------------------------------------------------- file picking

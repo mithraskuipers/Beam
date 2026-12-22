@@ -96,8 +96,10 @@
       mediaHtml = `<img class="card-media" src="${item.url}" alt="${escapeHtml(item.original_name)}" loading="lazy">`;
     } else if (item.category === "video") {
       mediaHtml = `<video class="card-media" src="${item.url}#t=0.5" preload="metadata" muted playsinline></video><div class="video-badge">${playSvg}</div>`;
+    } else if (item.category === "snippet") {
+      mediaHtml = `<div class="snippet-face"><span class="snippet-language">${escapeHtml(item.language || "text")}</span><pre class="snippet-preview"></pre></div>`;
     } else {
-      mediaHtml = `<div class="file-face">${fileSvg}<span class="file-name">${escapeHtml(item.original_name)}</span><span class="file-ext">${extOf(item.original_name)}</span></div>`;
+      mediaHtml = `<div class="file-face">${fileSvg}<span class="file-name">${escapeHtml(item.original_name)}</span><span class="file-ext">${escapeHtml(extOf(item.original_name))}</span></div>`;
     }
 
     card.innerHTML = `
@@ -107,10 +109,13 @@
       <div class="card-checkbox">${checkSvg}</div>
       <div class="card-meta">${formatTime(item.timestamp)} · ${formatSize(item.size)}</div>
       <div class="card-quick-actions">
-        <button class="qa-download" type="button" aria-label="Download">${downloadSvg}</button>
-        ${item.category === "image" ? `<button class="qa-copy" type="button" aria-label="Copy to clipboard">${copySvg}</button>` : ""}
+        <button class="qa-download" type="button" aria-label="Download ${escapeHtml(item.original_name)}">${downloadSvg}</button>
+        ${item.category === "image" || item.category === "snippet" ? `<button class="qa-copy" type="button" aria-label="Copy ${escapeHtml(item.original_name)}">${copySvg}</button>` : ""}
       </div>
     `;
+
+    const snippetPreview = card.querySelector(".snippet-preview");
+    if (snippetPreview) snippetPreview.textContent = item.text || "";
 
     card.querySelector(".card-hit").addEventListener("click", () => onCardActivate(item.id));
     card.querySelector(".card-checkbox").addEventListener("click", (e) => {
@@ -293,6 +298,26 @@
   }
 
   async function copyToClipboard(item) {
+    if (item.category === "snippet") {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(item.text || "");
+        } else {
+          const field = document.createElement("textarea");
+          field.value = item.text || "";
+          field.style.position = "fixed";
+          field.style.opacity = "0";
+          document.body.appendChild(field);
+          field.select();
+          if (!document.execCommand("copy")) throw new Error("copy unavailable");
+          field.remove();
+        }
+        toast("Snippet copied");
+      } catch (_error) {
+        toast("Could not copy this snippet");
+      }
+      return;
+    }
     if (!window.isSecureContext || !navigator.clipboard || !window.ClipboardItem) {
       toast("Copy needs this page opened via localhost or https");
       return;
@@ -367,6 +392,18 @@
       video.playsInline = true;
       lightboxStage.appendChild(video);
       lightboxCopyBtn.hidden = true;
+    } else if (item.category === "snippet") {
+      const wrap = document.createElement("div");
+      wrap.className = "lightbox-snippet";
+      const language = document.createElement("span");
+      language.className = "snippet-language";
+      language.textContent = item.language || "text";
+      const pre = document.createElement("pre");
+      pre.textContent = item.text || "";
+      wrap.append(language, pre);
+      lightboxStage.appendChild(wrap);
+      lightboxCopyBtn.hidden = false;
+      lightboxCopyBtn.setAttribute("aria-label", "Copy snippet");
     } else {
       const wrap = document.createElement("div");
       wrap.className = "lightbox-file";
@@ -374,6 +411,7 @@
       lightboxStage.appendChild(wrap);
       lightboxCopyBtn.hidden = true;
     }
+    if (item.category !== "snippet") lightboxCopyBtn.setAttribute("aria-label", "Copy image to clipboard");
   }
 
   lightboxCloseBtn.addEventListener("click", closeLightbox);
@@ -426,7 +464,7 @@
 
   socket.on("new_item", (item) => {
     prependItem(item);
-    const label = item.category === "image" ? "New photo" : item.category === "video" ? "New video" : "New file";
+    const label = item.category === "snippet" ? "New snippet" : item.category === "image" ? "New photo" : item.category === "video" ? "New video" : "New file";
     toast(`${label} received`);
   });
 
