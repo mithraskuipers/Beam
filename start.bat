@@ -31,6 +31,9 @@ if "%PY_CMD%"=="" (
     exit /b 1
 )
 
+echo.
+"%PY_CMD%" "%~dp0check_updates.py"
+
 if not exist "%VENV_DIR%\Scripts\python.exe" (
     echo Setting up Beam for the first time, this only happens once...
     %PY_CMD% -m venv "%VENV_DIR%"

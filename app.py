@@ -37,7 +37,6 @@ SNIPPET_LANGUAGES = {"text", "javascript", "python", "json", "html", "css", "sql
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("BEAM_SECRET_KEY") or secrets.token_hex(32)
-app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1 GB per upload
 app.config["JSON_SORT_KEYS"] = False
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -50,7 +49,6 @@ login_failures = {}
 socketio = SocketIO(
     app,
     async_mode="threading",
-    max_http_buffer_size=1024 * 1024 * 1024,
 )
 
 

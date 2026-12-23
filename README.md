@@ -4,7 +4,7 @@ Send files between devices on your local network from any browser. No cloud, no 
 
 ## Features
 
-- Pick or drag in any files (up to 1 GB each)
+- Pick or drag in files of any size supported by your disk and network
 - Share notes, commands, and code snippets with a language label
 - Files appear live on the receive page
 - Preview snippets, copy text or images, download singly, as a selection, or all at once as a zip
@@ -18,7 +18,7 @@ Send files between devices on your local network from any browser. No cloud, no 
 
 ## Run
 
-Windows: double-click `start.bat`. It creates a virtual environment, installs dependencies, asks whether to enable HTTPS, then asks whether to set a password before Beam starts listening. If enabled, enter and confirm the password in the terminal. The browser opens the home page after startup configuration; with HTTPS disabled the address is `http://localhost:5050/`.
+Windows: double-click `start.bat`. It checks the configured Git upstream for new commits and asks before applying a safe fast-forward update. Local changes are preserved and prevent automatic updates. Then it creates a virtual environment, installs dependencies, asks whether to enable HTTPS, and asks whether to set a password before Beam starts listening. If enabled, enter and confirm the password in the terminal. The browser opens the home page after startup configuration; with HTTPS disabled the address is `http://localhost:5050/`.
 
 Manual:
 
@@ -26,6 +26,8 @@ Manual:
 python -m venv venv
 venv\Scripts\activate        # Linux/macOS: source venv/bin/activate
 pip install -r requirements.txt
+python check_updates.py
+pip install -r requirements.txt  # install any dependencies added by an update
 python app.py
 ```
 
@@ -39,6 +41,7 @@ python app.py
 ## Notes
 
 - Uploads are stored in `uploads/` (git-ignored).
+- Beam does not impose a per-file upload size limit. Available disk space, network stability, and the operating system still constrain very large transfers.
 - Zip downloads are built in memory, so very large batches need enough free RAM.
 - The server listens on all interfaces on port 5050. Password protection is optional and requires HTTPS; without it, anyone who can reach the service can use it.
 - Passwords are never stored in reversible form. Beam stores an Argon2id hash with a random salt in the ignored `.beam_auth.json` file. Sessions expire after 12 hours and are cleared when the server restarts. The first password must be configured in the startup terminal or from the computer running Beam. Once enabled, Beam refuses to start over HTTP until HTTPS is enabled.
