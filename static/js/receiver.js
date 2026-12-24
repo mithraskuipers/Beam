@@ -31,6 +31,7 @@
   let selectMode = false;
   const selected = new Set();
   let lightboxIndex = -1;
+  let lastPreviewTrigger = null;
 
   // ---------------------------------------------------------------- toasts
 
@@ -48,14 +49,19 @@
   // ---------------------------------------------------------------- helpers
 
   function formatSize(bytes) {
-    if (bytes < 1024) return bytes + " B";
-    if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + " KB";
-    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    const size = Math.max(0, Number(bytes) || 0);
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    if (size < 1024) return `${Math.round(size)} B`;
+    const unitIndex = Math.min(Math.floor(Math.log(size) / Math.log(1024)), units.length - 1);
+    const value = size / (1024 ** unitIndex);
+    const digits = value < 10 ? 1 : 0;
+    return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: digits }).format(value)} ${units[unitIndex]}`;
   }
 
   function formatTime(iso) {
     const d = new Date(iso);
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    if (Number.isNaN(d.getTime())) return "Date unavailable";
+    return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(d);
   }
 
   function extOf(name) {
@@ -77,64 +83,64 @@
   // ---------------------------------------------------------------- rendering
 
   function updateCount() {
-    itemCountEl.textContent = items.length === 1 ? "1 item" : `${items.length} items`;
-    emptyState.hidden = items.length > 0;
+    const count = items.length;
+    const hasItems = count > 0;
+    itemCountEl.textContent = `${count.toLocaleString()} ${count === 1 ? "item" : "items"}`;
+    emptyState.hidden = hasItems;
+    toggleSelectBtn.disabled = !hasItems;
+    downloadAllBtn.disabled = !hasItems;
+    clearAllBtn.disabled = !hasItems;
+    if (!hasItems && selectMode) setSelectMode(false);
   }
 
   function buildCard(item) {
-    const card = document.createElement("div");
+    const name = String(item.original_name || "Untitled item");
+    const safeName = escapeHtml(name);
+    const card = document.createElement("article");
     card.className = "card";
     card.dataset.id = item.id;
 
     let mediaHtml = "";
     if (item.category === "image") {
-      mediaHtml = `<img class="card-media" src="${item.url}" alt="${escapeHtml(item.original_name)}" loading="lazy">`;
+      mediaHtml = '<img class="card-media" src="' + escapeHtml(item.url) + '" alt="" loading="lazy">';
     } else if (item.category === "video") {
-      mediaHtml = `<video class="card-media" src="${item.url}#t=0.5" preload="metadata" muted playsinline></video><div class="video-badge">${playSvg}</div>`;
+      mediaHtml = '<video class="card-media" src="' + escapeHtml(item.url) + '#t=0.5" preload="metadata" muted playsinline aria-hidden="true"></video><span class="video-badge" aria-hidden="true">' + playSvg + '</span>';
     } else if (item.category === "snippet") {
-      mediaHtml = `<div class="snippet-face"><span class="snippet-language">${escapeHtml(item.language || "text")}</span><pre class="snippet-preview"></pre></div>`;
+      mediaHtml = '<div class="snippet-face"><span class="snippet-language">' + escapeHtml(item.language || "text") + '</span><pre class="snippet-preview"></pre></div>';
     } else {
-      mediaHtml = `<div class="file-face">${fileSvg}<span class="file-name">${escapeHtml(item.original_name)}</span><span class="file-ext">${escapeHtml(extOf(item.original_name))}</span></div>`;
+      mediaHtml = '<div class="file-face">' + fileSvg + '<span class="file-ext">' + escapeHtml(extOf(name)) + '</span></div>';
     }
 
-    card.innerHTML = `
-      <button class="card-hit" aria-label="Open ${escapeHtml(item.original_name)}"></button>
-      ${mediaHtml}
-      <div class="card-overlay"></div>
-      <div class="card-checkbox">${checkSvg}</div>
-      <div class="card-meta">${formatTime(item.timestamp)} · ${formatSize(item.size)}</div>
-      <div class="card-quick-actions">
-        <button class="qa-download" type="button" aria-label="Download ${escapeHtml(item.original_name)}">${downloadSvg}</button>
-        ${item.category === "image" || item.category === "snippet" ? `<button class="qa-copy" type="button" aria-label="Copy ${escapeHtml(item.original_name)}">${copySvg}</button>` : ""}
-      </div>
-    `;
+    const selectedNow = selected.has(item.id);
+    card.innerHTML =
+      '<div class="card-preview">' + mediaHtml +
+        '<button class="card-open" type="button" aria-label="Preview ' + safeName + '"></button>' +
+        '<button class="card-checkbox" type="button" aria-label="' + (selectedNow ? "Deselect " : "Select ") + safeName + '" aria-pressed="' + String(selectedNow) + '">' + checkSvg + '</button>' +
+      '</div>' +
+      '<div class="card-info">' +
+        '<strong class="card-name" title="' + safeName + '">' + safeName + '</strong>' +
+        '<div class="card-meta"><span>' + formatSize(item.size) + '</span><time datetime="' + escapeHtml(item.timestamp || "") + '">' + formatTime(item.timestamp) + '</time></div>' +
+        '<div class="card-actions">' +
+          '<button class="btn btn-ghost btn-sm qa-download" type="button">' + downloadSvg + '<span>Download</span></button>' +
+          (item.category === "image" || item.category === "snippet" ? '<button class="btn btn-ghost btn-sm qa-copy" type="button">' + copySvg + '<span>Copy</span></button>' : "") +
+        '</div>' +
+      '</div>';
 
     const snippetPreview = card.querySelector(".snippet-preview");
     if (snippetPreview) snippetPreview.textContent = item.text || "";
 
-    card.querySelector(".card-hit").addEventListener("click", () => onCardActivate(item.id));
-    card.querySelector(".card-checkbox").addEventListener("click", (e) => {
-      e.stopPropagation();
-      onCardActivate(item.id);
-    });
-    card.querySelector(".qa-download").addEventListener("click", (e) => {
-      e.stopPropagation();
-      downloadItem(item);
-    });
-    const qaCopy = card.querySelector(".qa-copy");
-    if (qaCopy) {
-      qaCopy.addEventListener("click", (e) => {
-        e.stopPropagation();
-        copyToClipboard(item);
-      });
-    }
+    const openButton = card.querySelector(".card-open");
+    openButton.addEventListener("click", () => onCardActivate(item.id, openButton));
+    card.querySelector(".card-checkbox").addEventListener("click", () => toggleSelect(item.id));
+    card.querySelector(".qa-download").addEventListener("click", () => downloadItem(item));
+
+    const copyButton = card.querySelector(".qa-copy");
+    if (copyButton) copyButton.addEventListener("click", () => copyToClipboard(item));
 
     if (selectMode) card.classList.add("selecting");
-    if (selected.has(item.id)) card.classList.add("selected");
-
+    if (selectedNow) card.classList.add("selected");
     return card;
   }
-
   function escapeHtml(str) {
     const div = document.createElement("div");
     div.textContent = str;
@@ -156,6 +162,7 @@
 
   function removeItemsByIds(ids) {
     const idSet = new Set(ids);
+    if (lightboxIndex >= 0 && items[lightboxIndex] && idSet.has(items[lightboxIndex].id)) closeLightbox();
     items = items.filter((it) => !idSet.has(it.id));
     ids.forEach((id) => {
       selected.delete(id);
@@ -168,11 +175,11 @@
 
   // ---------------------------------------------------------------- selection
 
-  function onCardActivate(id) {
+  function onCardActivate(id, trigger) {
     if (selectMode) {
       toggleSelect(id);
     } else {
-      openLightbox(id);
+      openLightbox(id, trigger);
     }
   }
 
@@ -185,19 +192,29 @@
       selected.add(id);
       if (card) card.classList.add("selected");
     }
+    if (card) {
+      const checkbox = card.querySelector(".card-checkbox");
+      const isSelected = selected.has(id);
+      const item = items.find((entry) => entry.id === id);
+      checkbox.setAttribute("aria-pressed", String(isSelected));
+      checkbox.setAttribute("aria-label", `${isSelected ? "Deselect" : "Select"} ${item?.original_name || "item"}`);
+    }
     updateSelectionBar();
   }
 
   function updateSelectionBar() {
     const n = selected.size;
     selCount.textContent = n === 1 ? "1 selected" : `${n} selected`;
-    selectionBar.classList.toggle("visible", selectMode && n > 0);
+    const visible = selectMode && n > 0;
+    selectionBar.hidden = !visible;
+    selectionBar.classList.toggle("visible", visible);
   }
 
   function setSelectMode(on) {
     selectMode = on;
     galleryEl.classList.toggle("select-mode", on);
     toggleSelectBtn.textContent = on ? "Done" : "Select";
+    toggleSelectBtn.setAttribute("aria-pressed", String(on));
     toggleSelectBtn.classList.toggle("btn-primary", on);
     toggleSelectBtn.classList.toggle("btn-ghost", !on);
     if (!on) {
@@ -219,12 +236,12 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids }),
       });
-      if (!res.ok) throw new Error("zip failed");
+      if (!res.ok) throw new Error("The download could not be prepared.");
       const blob = await res.blob();
       triggerBlobDownload(blob, filename);
-      toast(ids.length === 1 ? "Downloaded 1 file" : `Downloaded ${ids.length} files`);
+      toast(ids.length === 1 ? "Downloaded 1 item" : `Downloaded ${ids.length.toLocaleString()} items`);
     } catch (err) {
-      toast("Couldn't build the zip");
+      toast("The download could not be prepared.");
     }
   }
 
@@ -242,30 +259,32 @@
     if (selected.size === 0) return;
     const ids = Array.from(selected);
     try {
-      await fetch("/api/delete-many", {
+      const response = await fetch("/api/delete-many", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids }),
       });
+      if (!response.ok) throw new Error("Those items could not be deleted.");
       removeItemsByIds(ids);
       setSelectMode(false);
     } catch (err) {
-      toast("Couldn't delete those files");
+      toast("Those items could not be deleted.");
     }
   });
 
   clearAllBtn.addEventListener("click", async () => {
     if (items.length === 0) return;
-    if (!confirm("Remove all received files? This can't be undone.")) return;
+    if (!confirm("Delete every received item? This can't be undone.")) return;
     try {
-      await fetch("/api/clear", { method: "POST" });
+      const response = await fetch("/api/clear", { method: "POST" });
+      if (!response.ok) throw new Error("The inbox could not be cleared.");
       items = [];
       selected.clear();
       galleryEl.innerHTML = "";
       updateCount();
       updateSelectionBar();
     } catch (err) {
-      toast("Couldn't clear the gallery");
+      toast("The inbox could not be cleared.");
     }
   });
 
@@ -334,31 +353,48 @@
     if (blob.type === "image/png") return Promise.resolve(blob);
     return new Promise((resolve, reject) => {
       const img = new Image();
+      const objectUrl = URL.createObjectURL(blob);
       img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
         const canvas = document.createElement("canvas");
         canvas.width = img.naturalWidth;
         canvas.height = img.naturalHeight;
         canvas.getContext("2d").drawImage(img, 0, 0);
         canvas.toBlob((out) => (out ? resolve(out) : reject(new Error("convert failed"))), "image/png");
       };
-      img.onerror = reject;
-      img.src = URL.createObjectURL(blob);
+      img.onerror = (error) => {
+        URL.revokeObjectURL(objectUrl);
+        reject(error);
+      };
+      img.src = objectUrl;
     });
   }
 
   // ---------------------------------------------------------------- lightbox
 
-  function openLightbox(id) {
+  function openLightbox(id, trigger) {
     const idx = items.findIndex((it) => it.id === id);
     if (idx === -1) return;
     lightboxIndex = idx;
+    lastPreviewTrigger = trigger || document.activeElement;
     renderLightbox();
+    lightbox.hidden = false;
+    lightbox.setAttribute("aria-hidden", "false");
     lightbox.classList.add("open");
+    document.body.classList.add("lightbox-open");
+    const canNavigate = items.length > 1;
+    lightboxPrev.hidden = !canNavigate;
+    lightboxNext.hidden = !canNavigate;
+    lightboxCloseBtn.focus();
   }
 
   function closeLightbox() {
     lightbox.classList.remove("open");
+    lightbox.hidden = true;
+    lightbox.setAttribute("aria-hidden", "true");
     lightboxStage.innerHTML = "";
+    document.body.classList.remove("lightbox-open");
+    lastPreviewTrigger?.focus();
   }
 
   function stepLightbox(delta) {
@@ -379,11 +415,11 @@
       img.alt = item.original_name;
       lightboxStage.appendChild(img);
       lightboxCopyBtn.hidden = false;
+      lightboxCopyBtn.setAttribute("aria-label", "Copy image");
     } else if (item.category === "video") {
       const video = document.createElement("video");
       video.src = item.url;
       video.controls = true;
-      video.autoplay = true;
       video.playsInline = true;
       lightboxStage.appendChild(video);
       lightboxCopyBtn.hidden = true;
@@ -398,15 +434,19 @@
       wrap.append(language, pre);
       lightboxStage.appendChild(wrap);
       lightboxCopyBtn.hidden = false;
-      lightboxCopyBtn.setAttribute("aria-label", "Copy snippet");
+      lightboxCopyBtn.setAttribute("aria-label", "Copy text");
     } else {
       const wrap = document.createElement("div");
       wrap.className = "lightbox-file";
-      wrap.innerHTML = `${fileSvg}<div>${escapeHtml(item.original_name)}</div><div style="opacity:.6;font-size:12.5px;">${formatSize(item.size)}</div>`;
+      wrap.innerHTML = fileSvg;
+      const name = document.createElement("strong");
+      name.textContent = item.original_name;
+      const size = document.createElement("span");
+      size.textContent = formatSize(item.size);
+      wrap.append(name, size);
       lightboxStage.appendChild(wrap);
       lightboxCopyBtn.hidden = true;
     }
-    if (item.category !== "snippet") lightboxCopyBtn.setAttribute("aria-label", "Copy image to clipboard");
   }
 
   lightboxCloseBtn.addEventListener("click", closeLightbox);
@@ -429,6 +469,20 @@
     if (e.key === "Escape") closeLightbox();
     if (e.key === "ArrowLeft") stepLightbox(-1);
     if (e.key === "ArrowRight") stepLightbox(1);
+    if (e.key === "Tab") {
+      const controls = Array.from(lightbox.querySelectorAll("button:not(:disabled), video[controls]"))
+        .filter((element) => !element.hidden && getComputedStyle(element).display !== "none");
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!first) return;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
   });
 
   // ---------------------------------------------------------------- socket + initial load

@@ -9,51 +9,68 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/index.css') }}">
 </head>
 <body data-password-enabled="{{ 'true' if password_enabled else 'false' }}">
+  <a class="skip-link" href="#main">Skip to content</a>
   <div class="landing">
-    <div class="landing-hero">
-      <div class="landing-mark">
+    <main class="landing-hero" id="main">
+      <div class="landing-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7Z"/></svg>
       </div>
       <h1>Beam</h1>
-      <p class="lede">Send files, notes and code between devices on your network. Pick a side to get started.</p>
-      <p class="transport-status {{ 'secure' if request.is_secure else 'insecure' }}">
+      <p class="lede">Move files, notes, and code between devices on your network.</p>
+      <p class="transport-status {{ 'secure' if request.is_secure else 'insecure' }}" role="status">
         <span class="transport-dot" aria-hidden="true"></span>
-        {{ 'HTTPS connection encrypted in transit' if request.is_secure else 'HTTP connection is not encrypted in transit' }}
+        {{ 'HTTPS · Encrypted in transit' if request.is_secure else 'HTTP · Not encrypted in transit' }}
       </p>
 
-      <div class="home-qr" aria-label="Connect another device">
+      <section class="home-qr" aria-labelledby="qrTitle">
         <img src="{{ url_for('api_qr') }}" alt="QR code that opens Beam on another device">
         <div class="home-qr-copy">
-          <strong>Open Beam on another device</strong>
-          <span>Scan this code, then choose Send or Receive.</span>
+          <h2 id="qrTitle">Connect another device</h2>
+          <p>Scan to open Beam there, then choose <strong>Send</strong>.</p>
         </div>
-      </div>
+      </section>
 
-      <div class="choice-grid">
+      <nav class="choice-grid" aria-label="Choose what to do on this device">
         <a class="choice-card send" href="{{ url_for('send_page') }}">
           <div class="choice-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8 12 3 7 8"/><path d="M12 3v12"/></svg>
           </div>
-          <h2>Sender</h2>
-          <p class="choice-desc">Open this on the device you are sending from. Pick files to beam over.</p>
+          <span class="choice-card-copy">
+            <h2>Send from this device</h2>
+            <span class="choice-desc">Choose files, notes, or code to share.</span>
+          </span>
+          <span class="choice-arrow" aria-hidden="true">→</span>
         </a>
 
         <a class="choice-card receive" href="{{ url_for('receive_page') }}">
           <div class="choice-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
           </div>
-          <h2>Receiver</h2>
-          <p class="choice-desc">Open this on the device you are receiving on. Watch everything arrive live.</p>
+          <span class="choice-card-copy">
+            <h2>Receive on this device</h2>
+            <span class="choice-desc">Keep an inbox open for incoming items.</span>
+          </span>
+          <span class="choice-arrow" aria-hidden="true">→</span>
         </a>
-      </div>
+      </nav>
 
-      <section class="security-card" aria-labelledby="securityTitle">
+      <details class="security-card" id="passwordSettings">
+        <summary class="security-summary">
+          <span class="security-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/><path d="M12 14v3"/></svg>
+          </span>
+          <span class="security-summary-copy">
+            <strong>Password protection</strong>
+            <span>{{ 'Anyone connecting needs the password.' if password_enabled else 'Optional · Require a password to use Beam.' }}</span>
+          </span>
+          <span class="security-state {{ 'enabled' if password_enabled else '' }}">{{ 'On' if password_enabled else 'Off' }}</span>
+          <span class="security-chevron" aria-hidden="true"></span>
+        </summary>
         <div class="security-heading">
           <div>
-            <h2 id="securityTitle">Password protection</h2>
-            <p id="passwordStatus">{{ 'Beam is password protected. Other devices need the password to connect.' if password_enabled else 'Optional. Require a password before anyone can use Beam.' }}</p>
+            <p id="passwordStatus" aria-live="polite">{{ 'Password protection is on. Other devices need the password to connect.' if password_enabled else 'Set a password to restrict access to Beam.' }}</p>
           </div>
-          {% if password_enabled %}<button class="btn btn-ghost btn-sm" id="lockBeamBtn" type="button">Lock this device</button>{% endif %}
+          {% if password_enabled %}<button class="btn btn-ghost btn-sm" id="lockBeamBtn" type="button">Sign out</button>{% endif %}
         </div>
         <form id="passwordForm" class="security-form">
           {% if password_enabled %}
@@ -73,9 +90,9 @@
           </div>
         </form>
         <span class="security-note">{% if request.is_secure %}Passwords are stored as salted Argon2id hashes. Use at least 12 characters.{% else %}Password protection requires HTTPS so passwords are encrypted in transit. Enable HTTPS when Beam starts, then return here.{% endif %}</span>
-      </section>
-    </div>
-    <div class="landing-footer">Both devices need to be on the same network</div>
+      </details>
+    </main>
+    <footer class="landing-footer">Both devices need to be on the same local network.</footer>
   </div>
   <script src="{{ url_for('static', filename='js/index.js') }}"></script>
 </body>

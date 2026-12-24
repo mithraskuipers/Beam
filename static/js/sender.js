@@ -33,6 +33,21 @@
     }, 2200);
   }
 
+  function formatFileSize(bytes) {
+    const size = Math.max(0, Number(bytes) || 0);
+    if (size < 1024) return `${Math.round(size)} B`;
+    const units = ["KB", "MB", "GB", "TB"];
+    const index = Math.min(Math.floor(Math.log(size) / Math.log(1024)) - 1, units.length - 1);
+    const value = size / (1024 ** (index + 1));
+    return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: value < 10 ? 1 : 0 }).format(value)} ${units[index]}`;
+  }
+
+  function escapeAttribute(value) {
+    return String(value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[char]);
+  }
+
   // ---------------------------------------------------------------- socket status
 
   const socket = io({ transports: ["websocket", "polling"] });
@@ -51,6 +66,8 @@
     snippetTab.classList.toggle("active", snippets);
     filesTab.setAttribute("aria-selected", String(!snippets));
     snippetTab.setAttribute("aria-selected", String(snippets));
+    filesTab.tabIndex = snippets ? -1 : 0;
+    snippetTab.tabIndex = snippets ? 0 : -1;
     filesPanel.hidden = snippets;
     snippetPanel.hidden = !snippets;
     if (snippets) snippetText.focus();
@@ -67,7 +84,7 @@
   }));
 
   snippetText.addEventListener("input", () => {
-    snippetCount.textContent = `${snippetText.value.length.toLocaleString()} / 200,000`;
+    snippetCount.textContent = `${snippetText.value.length.toLocaleString()} of 200,000 characters`;
   });
   snippetForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -92,7 +109,7 @@
       if (!response.ok) throw new Error(result.error || "Could not send this snippet.");
       toast("Snippet sent");
       snippetForm.reset();
-      snippetCount.textContent = "0 / 200,000";
+      snippetCount.textContent = "0 of 200,000 characters";
       snippetText.focus();
     } catch (error) {
       toast(error.message || "Could not send this snippet.");
@@ -105,13 +122,6 @@
   // ---------------------------------------------------------------- file picking
 
   dropzone.addEventListener("click", () => fileInput.click());
-  dropzone.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      fileInput.click();
-    }
-  });
-
   fileInput.addEventListener("change", () => {
     Array.from(fileInput.files).forEach(uploadFile);
     fileInput.value = "";
@@ -163,16 +173,19 @@
     const row = document.createElement("div");
     row.className = "queue-item";
     row.innerHTML = `
-      <div class="queue-thumb">${iconSvg(kind)}</div>
+      <div class="queue-thumb" aria-hidden="true">${iconSvg(kind)}</div>
       <div class="queue-info">
         <div class="queue-name"></div>
-        <div class="queue-bar-track"><div class="queue-bar-fill"></div></div>
+        <div class="queue-file-size"></div>
+      <div class="queue-bar-track" role="progressbar" aria-label="Uploading ${escapeAttribute(file.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="queue-bar-fill"></div></div>
       </div>
-      <div class="queue-status">${iconSvg(kind)}</div>
+      <div class="queue-status" role="status" aria-label="Waiting to upload">${iconSvg(kind)}</div>
     `;
     row.querySelector(".queue-name").textContent = file.name;
+    row.querySelector(".queue-file-size").textContent = formatFileSize(file.size);
     queueEl.prepend(row);
 
+    let previewUrl = null;
     const thumb = row.querySelector(".queue-thumb");
     if (kind === "image") {
       thumb.innerHTML = "";
@@ -180,11 +193,13 @@
       img.style.width = "100%";
       img.style.height = "100%";
       img.style.objectFit = "cover";
-      img.src = URL.createObjectURL(file);
+      previewUrl = URL.createObjectURL(file);
+      img.src = previewUrl;
       thumb.appendChild(img);
     }
 
     const bar = row.querySelector(".queue-bar-fill");
+    const progressTrack = row.querySelector(".queue-bar-track");
     const statusIcon = row.querySelector(".queue-status");
 
     const formData = new FormData();
@@ -197,6 +212,8 @@
       if (e.lengthComputable) {
         const pct = Math.max(4, Math.round((e.loaded / e.total) * 100));
         bar.style.width = pct + "%";
+        progressTrack.setAttribute("aria-valuenow", String(pct));
+        progressTrack.setAttribute("aria-label", "Uploading " + file.name);
       }
     });
 
@@ -204,10 +221,12 @@
       if (xhr.status >= 200 && xhr.status < 300) {
         row.classList.add("done");
         statusIcon.innerHTML = checkSvg;
+        statusIcon.setAttribute("aria-label", "Sent");
         toast(`Sent ${file.name}`);
       } else {
         row.classList.add("error");
         statusIcon.innerHTML = errorSvg;
+        statusIcon.setAttribute("aria-label", "Upload failed");
         toast(`Couldn't send ${file.name}`);
       }
     });
@@ -215,7 +234,18 @@
     xhr.addEventListener("error", () => {
       row.classList.add("error");
       statusIcon.innerHTML = errorSvg;
+      statusIcon.setAttribute("aria-label", "Upload failed");
       toast(`Couldn't send ${file.name}`);
+    });
+
+    xhr.addEventListener("abort", () => {
+      row.classList.add("error");
+      statusIcon.setAttribute("aria-label", "Upload canceled");
+      toast(`Canceled ${file.name}`);
+    });
+
+    xhr.addEventListener("loadend", () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
     });
 
     xhr.send(formData);

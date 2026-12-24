@@ -1,90 +1,94 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Beam - Send</title>
-<link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/sender.css') }}">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f5f7">
+  <title>Send · Beam</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/sender.css') }}">
 </head>
 <body>
-
-  <div class="topbar">
-    <a class="brand" href="{{ url_for('index') }}" style="text-decoration:none;">
-      <div class="brand-mark">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}" aria-label="Beam home">
+      <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7Z"/></svg>
-      </div>
-      <div class="brand-text">
-        <span class="brand-title">Beam</span>
-        <span class="brand-sub">Sender</span>
-      </div>
+      </span>
+      <span class="brand-text"><span class="brand-title">Beam</span><span class="brand-sub">Send</span></span>
     </a>
-    <div class="status-pill" id="statusPill">
-      <span class="status-dot"></span>
-      <span id="statusText">Connecting…</span>
+    <div class="status-pill" id="statusPill" role="status" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span><span id="statusText">Connecting</span>
     </div>
-  </div>
+  </header>
 
-  <div class="page">
-    <div class="send-tabs" role="tablist" aria-label="What would you like to send?">
-      <button class="send-tab active" id="filesTab" role="tab" aria-selected="true" aria-controls="filesPanel" type="button">Files</button>
-      <button class="send-tab" id="snippetTab" role="tab" aria-selected="false" aria-controls="snippetPanel" type="button">Text &amp; code</button>
+  <main class="page" id="main">
+    <header class="page-heading">
+      <span class="eyebrow">SHARE WITH YOUR DEVICES</span>
+      <h1>Send to Beam</h1>
+      <p>Choose files or share a note or code snippet.</p>
+    </header>
+
+    <div class="send-tabs" role="tablist" aria-label="Choose what to send">
+      <button class="send-tab active" id="filesTab" role="tab" tabindex="0" aria-selected="true" aria-controls="filesPanel" type="button">Files</button>
+      <button class="send-tab" id="snippetTab" role="tab" tabindex="-1" aria-selected="false" aria-controls="snippetPanel" type="button">Text &amp; code</button>
     </div>
 
     <section id="filesPanel" role="tabpanel" aria-labelledby="filesTab">
-    <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Choose files to send or drop files here">
-      <div class="dropzone-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8 12 3 7 8"/><path d="M12 3v12"/></svg>
-      </div>
-      <div class="dropzone-text">
-        <strong>Choose files to send</strong>
-        <span>Click to browse, or drag files here</span>
-      </div>
-    </div>
-    <input type="file" id="fileInput" multiple>
+      <button class="dropzone" id="dropzone" type="button" aria-describedby="dropzoneHelp">
+        <span class="dropzone-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8 12 3 7 8"/><path d="M12 3v12"/></svg>
+        </span>
+        <span class="dropzone-text">
+          <strong>Drop files to send</strong>
+          <span id="dropzoneHelp">Or choose files from your device. Large transfers depend on your available space and network.</span>
+        </span>
+        <span class="btn btn-primary dropzone-action">Choose files</span>
+      </button>
+      <input type="file" id="fileInput" aria-label="Choose files to send" multiple hidden>
     </section>
 
     <section class="snippet-panel" id="snippetPanel" role="tabpanel" aria-labelledby="snippetTab" hidden>
       <form id="snippetForm">
         <div class="snippet-form-heading">
           <div>
-            <h1>Send a snippet</h1>
-            <p>Share a note, command, or code block with your other devices.</p>
+            <h2>Share text or code</h2>
+            <p>Send a note, command, or code snippet to your other device.</p>
           </div>
-          <select id="snippetLanguage" aria-label="Snippet language">
-            <option value="text">Plain text</option>
-            <option value="javascript">JavaScript</option>
-            <option value="python">Python</option>
-            <option value="typescript">TypeScript</option>
-            <option value="json">JSON</option>
-            <option value="html">HTML</option>
-            <option value="css">CSS</option>
-            <option value="sql">SQL</option>
-            <option value="bash">Shell</option>
-            <option value="markdown">Markdown</option>
-          </select>
+          <label class="language-field" for="snippetLanguage">Language
+            <select id="snippetLanguage">
+              <option value="text">Plain text</option>
+              <option value="javascript">JavaScript</option>
+              <option value="python">Python</option>
+              <option value="typescript">TypeScript</option>
+              <option value="json">JSON</option>
+              <option value="html">HTML</option>
+              <option value="css">CSS</option>
+              <option value="sql">SQL</option>
+              <option value="bash">Shell</option>
+              <option value="markdown">Markdown</option>
+            </select>
+          </label>
         </div>
-        <label class="snippet-title-label" for="snippetTitle">Title <span>Optional</span></label>
+        <label class="snippet-title-label" for="snippetTitle">Title <span class="field-hint">Optional</span></label>
         <input id="snippetTitle" type="text" maxlength="120" placeholder="e.g. Deployment command">
         <label class="snippet-title-label" for="snippetText">Text or code</label>
-        <textarea id="snippetText" maxlength="200000" spellcheck="false" placeholder="Paste or type your text here…" required></textarea>
+        <textarea id="snippetText" maxlength="200000" spellcheck="false" placeholder="Paste or type your text here." required></textarea>
         <div class="snippet-form-footer">
-          <span id="snippetCount" aria-live="polite">0 / 200,000</span>
-          <button class="btn btn-primary" id="sendSnippetBtn" type="submit">Send snippet</button>
+          <span id="snippetCount" aria-live="polite">0 of 200,000 characters</span>
+          <button class="btn btn-primary" id="sendSnippetBtn" type="submit">Send text</button>
         </div>
       </form>
     </section>
 
-    <div id="queueSection" hidden>
-      <div class="section-title">Sending</div>
-      <div class="queue" id="queue"></div>
-    </div>
+    <section id="queueSection" class="queue-section" aria-labelledby="queueTitle" hidden>
+      <h2 class="section-title" id="queueTitle">Transfer activity</h2>
+      <div class="queue" id="queue" aria-live="polite" aria-relevant="additions"></div>
+    </section>
+  </main>
 
-  </div>
-
-  <div class="toast-stack" id="toastStack"></div>
-
+  <div class="toast-stack" id="toastStack" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
   <script src="{{ url_for('static', filename='js/sender.js') }}"></script>
 </body>

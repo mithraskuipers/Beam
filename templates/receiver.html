@@ -1,90 +1,88 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Beam - Receive</title>
-<link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/receiver.css') }}">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f5f7">
+  <title>Inbox · Beam</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/receiver.css') }}">
 </head>
 <body>
-
-  <div class="topbar">
-    <a class="brand" href="{{ url_for('index') }}" style="text-decoration:none;">
-      <div class="brand-mark">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}" aria-label="Beam home">
+      <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7Z"/></svg>
-      </div>
-      <div class="brand-text">
-        <span class="brand-title">Beam</span>
-        <span class="brand-sub">Receiver</span>
-      </div>
+      </span>
+      <span class="brand-text"><span class="brand-title">Beam</span><span class="brand-sub">Inbox</span></span>
     </a>
-    <div class="status-pill" id="statusPill">
-      <span class="status-dot"></span>
-      <span id="statusText">Connecting…</span>
+    <div class="status-pill" id="statusPill" role="status" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span><span id="statusText">Connecting</span>
     </div>
-  </div>
+  </header>
 
-  <div class="page">
-
-    <div class="toolbar">
+  <main class="page" id="main">
+    <section class="toolbar" aria-labelledby="inboxTitle">
       <div class="toolbar-left">
-        <h1>Received</h1>
-        <span class="item-count" id="itemCount">0 items</span>
+        <div>
+          <span class="eyebrow">YOUR SHARED ITEMS</span>
+          <h1 id="inboxTitle">Inbox</h1>
+        </div>
+        <span class="item-count" id="itemCount" aria-live="polite">0 items</span>
       </div>
-      <div class="toolbar-right">
-        <button class="btn btn-ghost btn-sm" id="toggleSelectBtn" type="button">Select</button>
-        <button class="btn btn-ghost btn-sm" id="downloadAllBtn" type="button">Download all</button>
-        <button class="btn btn-danger btn-sm" id="clearAllBtn" type="button">Clear all</button>
+      <div class="toolbar-right" role="toolbar" aria-label="Inbox actions">
+        <button class="btn btn-ghost btn-sm" id="toggleSelectBtn" type="button" disabled>Select</button>
+        <button class="btn btn-ghost btn-sm" id="downloadAllBtn" type="button" disabled>Download all</button>
+        <button class="btn btn-danger btn-sm" id="clearAllBtn" type="button" disabled>Clear all</button>
       </div>
-    </div>
+    </section>
 
-    <div class="empty-state" id="emptyState">
-      <div class="empty-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7Z"/></svg>
-      </div>
-      <strong>Waiting for something to arrive</strong>
-      <span>Open Send on another device to beam over files, notes, or code snippets.</span>
-    </div>
+    <section class="empty-state" id="emptyState" aria-labelledby="emptyTitle">
+      <span class="empty-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13.5v5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-5"/><path d="m8 10 4 4 4-4M12 14V3"/></svg>
+      </span>
+      <h2 id="emptyTitle">Your inbox is ready</h2>
+      <p>On another device, open Beam and choose <strong>Send</strong>. Files, notes, and code will appear here.</p>
+      <a class="btn btn-ghost" href="{{ url_for('index') }}">Back to Beam home</a>
+    </section>
 
-    <div class="gallery" id="gallery"></div>
+    <section class="gallery" id="gallery" aria-label="Received items"></section>
+  </main>
 
-  </div>
-
-  <div class="selection-bar" id="selectionBar">
-    <span class="sel-count" id="selCount">0 selected</span>
-    <button class="btn btn-primary" id="selDownloadBtn" type="button">Download zip</button>
+  <div class="selection-bar" id="selectionBar" role="toolbar" aria-label="Selected item actions" hidden>
+    <span class="sel-count" id="selCount" aria-live="polite">0 selected</span>
+    <button class="btn btn-primary" id="selDownloadBtn" type="button">Download ZIP</button>
     <button class="btn btn-danger" id="selDeleteBtn" type="button">Delete</button>
     <button class="btn btn-ghost" id="selCancelBtn" type="button">Cancel</button>
   </div>
 
-  <div class="lightbox" id="lightbox">
+  <section class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle" aria-hidden="true" tabindex="-1" hidden>
     <div class="lightbox-topbar">
-      <span class="lightbox-title" id="lightboxTitle"></span>
+      <h2 class="lightbox-title" id="lightboxTitle"></h2>
       <div class="lightbox-actions">
-        <button id="lightboxCopyBtn" type="button" aria-label="Copy to clipboard">
+        <button id="lightboxCopyBtn" type="button" aria-label="Copy item">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
-        <button id="lightboxDownloadBtn" type="button" aria-label="Download">
+        <button id="lightboxDownloadBtn" type="button" aria-label="Download item">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
         </button>
-        <button id="lightboxCloseBtn" type="button" aria-label="Close">
+        <button id="lightboxCloseBtn" type="button" aria-label="Close preview">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
     </div>
-    <button class="lightbox-nav prev" id="lightboxPrev" type="button" aria-label="Previous">
+    <button class="lightbox-nav prev" id="lightboxPrev" type="button" aria-label="Previous item">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
     </button>
     <div class="lightbox-stage" id="lightboxStage"></div>
-    <button class="lightbox-nav next" id="lightboxNext" type="button" aria-label="Next">
+    <button class="lightbox-nav next" id="lightboxNext" type="button" aria-label="Next item">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
     </button>
-  </div>
+  </section>
 
-  <div class="toast-stack" id="toastStack"></div>
-
+  <div class="toast-stack" id="toastStack" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
   <script src="{{ url_for('static', filename='js/receiver.js') }}"></script>
 </body>

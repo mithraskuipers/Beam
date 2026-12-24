@@ -10,6 +10,12 @@
   const saveButton = document.getElementById("savePasswordBtn");
   const disableButton = document.getElementById("disablePasswordBtn");
   const lockButton = document.getElementById("lockBeamBtn");
+  const settings = document.getElementById("passwordSettings");
+
+  function showMessage(message) {
+    status.textContent = message;
+    settings.open = true;
+  }
 
   confirmInput?.addEventListener("input", () => confirmInput.setCustomValidity(""));
 
@@ -42,7 +48,7 @@
         });
         window.location.reload();
       } catch (error) {
-        status.textContent = error.message || "Could not update password protection.";
+        showMessage(error.message || "Could not update password protection.");
       } finally {
         saveButton.disabled = false;
       }
@@ -53,7 +59,7 @@
     disableButton.addEventListener("click", async () => {
       if (!currentInput || !currentInput.value) {
         currentInput?.focus();
-        status.textContent = "Enter your current password first.";
+        showMessage("Enter your current password first.");
         return;
       }
       disableButton.disabled = true;
@@ -61,7 +67,7 @@
         await sendConfig({ current_password: currentInput.value, disable: true });
         window.location.reload();
       } catch (error) {
-        status.textContent = error.message || "Could not turn off password protection.";
+        showMessage(error.message || "Could not turn off password protection.");
       } finally {
         disableButton.disabled = false;
       }
@@ -76,7 +82,7 @@
         if (!response.ok) throw new Error("Could not lock Beam.");
         window.location.assign("/auth");
       } catch (error) {
-        status.textContent = error.message || "Could not lock Beam.";
+        showMessage(error.message || "Could not sign out.");
         lockButton.disabled = false;
       }
     });
