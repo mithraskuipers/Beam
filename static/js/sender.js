@@ -23,6 +23,7 @@
   const toastStack = document.getElementById("toastStack");
   if (!window.isSecureContext || !window.RTCPeerConnection || typeof window.io !== "function") {
     directTransfer.disabled = true;
+    directTransfer.checked = false;
     directStatus.textContent = !window.isSecureContext || !window.RTCPeerConnection
       ? "Direct transfer needs HTTPS. Enable HTTPS when Beam starts, then reopen this page."
       : "Direct transfer needs the live Beam connection. Check that the Socket.IO client loaded.";
@@ -174,7 +175,7 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
   function sendFiles(files) {
-    if (directTransfer.checked) startDirectTransfer(files);
+    if (directTransfer.checked && !directTransfer.disabled) startDirectTransfer(files);
     else files.forEach(uploadFile);
   }
 
