@@ -75,6 +75,15 @@ def password_protection_enabled():
     return AUTH_FILE.exists()
 
 
+def is_loopback_client():
+    address = request.remote_addr or ""
+    try:
+        parsed = ipaddress.ip_address(address)
+        return parsed.is_loopback or (parsed.ipv4_mapped is not None and parsed.ipv4_mapped.is_loopback)
+    except ValueError:
+        return False
+
+
 def write_password_hash(value):
     temporary = AUTH_FILE.with_suffix(".tmp")
     temporary.write_text(json.dumps({"password_hash": value}), encoding="utf-8")
@@ -91,6 +100,15 @@ def configure_startup_password():
             password_hash()
         except RuntimeError as error:
             raise SystemExit(str(error)) from error
+        if sys.stdin.isatty():
+            print("\nA password hash from a previous run is saved in .beam_auth.json.")
+            print("The password itself is not stored. Remote devices will be asked to enter it.")
+            keep = input("Keep network password protection enabled? (Y/n): ").strip().lower()
+            if keep == "n":
+                AUTH_FILE.unlink()
+                print("Network password protection is turned off.\n")
+            else:
+                print("Keeping network password protection enabled.\n")
         return
     if not sys.stdin.isatty():
         raise SystemExit("No password is configured. Start Beam from an interactive terminal to choose whether to enable password protection.")
@@ -126,6 +144,10 @@ def configure_startup_password():
 def require_authentication():
     if password_protection_enabled() and URL_SCHEME != "https":
         return "Beam password protection requires HTTPS. Restart Beam with HTTPS enabled.", 503
+    if password_protection_enabled() and is_loopback_client():
+        session.permanent = True
+        session["beam_authenticated"] = True
+        return None
     if not password_protection_enabled() or session.get("beam_authenticated"):
         return None
     if request.endpoint in {"static", "auth_page", "auth_login"}:
@@ -258,12 +280,16 @@ def create_local_tls_certificate():
 
 @app.route("/")
 def index():
-    return render_template("index.html", password_enabled=password_protection_enabled())
+    return render_template(
+        "index.html",
+        password_enabled=password_protection_enabled(),
+        local_access=is_loopback_client(),
+    )
 
 
 @app.route("/auth")
 def auth_page():
-    if not password_protection_enabled():
+    if not password_protection_enabled() or session.get("beam_authenticated"):
         return redirect(url_for("index"))
     return render_template("auth.html")
 
@@ -563,10 +589,9 @@ if __name__ == "__main__":
     elif TLS_CERT and (not Path(TLS_CERT).is_file() or not Path(TLS_KEY).is_file()):
         raise SystemExit("The configured TLS certificate or private key file does not exist.")
 
-    if password_protection_enabled() and URL_SCHEME != "https":
-        raise SystemExit("Beam password protection is configured. Enable HTTPS when starting Beam, or turn off password protection before using HTTP.")
-
     configure_startup_password()
+    if password_protection_enabled() and URL_SCHEME != "https":
+        raise SystemExit("Beam password protection is configured. Enable HTTPS when starting Beam, or turn off password protection at the startup prompt before using HTTP.")
     app.config["SESSION_COOKIE_SECURE"] = URL_SCHEME == "https"
     ip = get_lan_ip()
     print("=" * 56)

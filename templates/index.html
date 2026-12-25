@@ -61,16 +61,16 @@
           </span>
           <span class="security-summary-copy">
             <strong>Password protection</strong>
-            <span>{{ 'Anyone connecting needs the password.' if password_enabled else 'Optional · Require a password to use Beam.' }}</span>
+            <span>{{ 'Remote devices need a password. This computer is trusted.' if local_access and password_enabled else 'Anyone connecting needs the password.' if password_enabled else 'Optional: require a password to use Beam.' }}</span>
           </span>
           <span class="security-state {{ 'enabled' if password_enabled else '' }}">{{ 'On' if password_enabled else 'Off' }}</span>
           <span class="security-chevron" aria-hidden="true"></span>
         </summary>
         <div class="security-heading">
           <div>
-            <p id="passwordStatus" aria-live="polite">{{ 'Password protection is on. Other devices need the password to connect.' if password_enabled else 'Set a password to restrict access to Beam.' }}</p>
+            <p id="passwordStatus" aria-live="polite">{{ 'Password protection is on for network devices. This computer is trusted.' if local_access and password_enabled else 'Password protection is on. Other devices need the password to connect.' if password_enabled else 'Set a password to restrict access to Beam.' }}</p>
           </div>
-          {% if password_enabled %}<button class="btn btn-ghost btn-sm" id="lockBeamBtn" type="button">Sign out</button>{% endif %}
+          {% if password_enabled and not local_access %}<button class="btn btn-ghost btn-sm" id="lockBeamBtn" type="button">Sign out</button>{% endif %}
         </div>
         <form id="passwordForm" class="security-form">
           {% if password_enabled %}
