@@ -21,9 +21,11 @@
   const statusPill = document.getElementById("statusPill");
   const statusText = document.getElementById("statusText");
   const toastStack = document.getElementById("toastStack");
-  if (!window.isSecureContext || !window.RTCPeerConnection) {
+  if (!window.isSecureContext || !window.RTCPeerConnection || typeof window.io !== "function") {
     directTransfer.disabled = true;
-    directStatus.textContent = "Direct transfer needs HTTPS. Enable HTTPS when Beam starts, then reopen this page.";
+    directStatus.textContent = !window.isSecureContext || !window.RTCPeerConnection
+      ? "Direct transfer needs HTTPS. Enable HTTPS when Beam starts, then reopen this page."
+      : "Direct transfer needs the live Beam connection. Check that the Socket.IO client loaded.";
   }
 
   // ---------------------------------------------------------------- toasts
@@ -56,15 +58,19 @@
 
   // ---------------------------------------------------------------- socket status
 
-  const socket = io({ transports: ["websocket", "polling"] });
-  socket.on("connect", () => {
-    statusPill.classList.add("online");
-    statusText.textContent = "Connected";
-  });
-  socket.on("disconnect", () => {
-    statusPill.classList.remove("online");
-    statusText.textContent = "Offline";
-  });
+  const socket = typeof window.io === "function" ? io({ transports: ["websocket", "polling"] }) : null;
+  if (socket) {
+    socket.on("connect", () => {
+      statusPill.classList.add("online");
+      statusText.textContent = "Connected";
+    });
+    socket.on("disconnect", () => {
+      statusPill.classList.remove("online");
+      statusText.textContent = "Offline";
+    });
+  } else {
+    statusText.textContent = "Live updates unavailable; uploads still work";
+  }
 
   function chooseTab(tab) {
     const snippets = tab === snippetTab;
@@ -174,6 +180,10 @@
 
   function startDirectTransfer(files) {
     if (!files.length) return;
+    if (!socket) {
+      toast("Direct transfer needs the live Beam connection. Check the network and reload.");
+      return;
+    }
     if (!window.isSecureContext || !window.RTCPeerConnection) {
       toast("Direct transfer requires HTTPS. Enable HTTPS in Beam and reopen this page.");
       return;

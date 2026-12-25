@@ -492,14 +492,14 @@
 
   // ---------------------------------------------------------------- socket + initial load
 
-  const socket = io({ transports: ["websocket", "polling"] });
+  const socket = typeof window.io === "function" ? io({ transports: ["websocket", "polling"] }) : null;
   let directRequest = null;
   let directPeer = null;
   let directFiles = [];
   let receivingFile = null;
   const pendingDirectCandidates = [];
-  socket.on("connect", () => socket.emit("direct:receiver_ready"));
-  socket.on("direct:incoming", (requestData) => {
+  if (socket) socket.on("connect", () => socket.emit("direct:receiver_ready"));
+  if (socket) socket.on("direct:incoming", (requestData) => {
     directRequest = requestData;
     directFiles = requestData.files || [];
     directDescription.textContent = `${directFiles.length} file${directFiles.length === 1 ? "" : "s"} · ${directFiles.map((file) => file.name).join(", ")}`;
@@ -511,6 +511,7 @@
   });
   directAccept.addEventListener("click", () => {
     if (!directRequest) return;
+    if (!socket) return;
     directPeer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
     directPeer.onicecandidate = (event) => { if (event.candidate) socket.emit("direct:signal", { id: directRequest.id, signal: { candidate: event.candidate } }); };
     directPeer.ondatachannel = (event) => {
@@ -566,7 +567,7 @@
     directIncoming.hidden = true;
     directRequest = null;
   });
-  socket.on("direct:signal", async (data) => {
+  if (socket) socket.on("direct:signal", async (data) => {
     if (!directRequest || data.id !== directRequest.id || !directPeer) return;
     try {
       if (data.signal.candidate) {
@@ -585,7 +586,7 @@
       directReceiverStatus.textContent = "Could not establish a direct connection. No server-upload fallback was used.";
     }
   });
-  socket.on("direct:finished", (data) => {
+  if (socket) socket.on("direct:finished", (data) => {
       if (directRequest && data.id === directRequest.id) {
       directReceiverStatus.textContent = "Direct transfer finished. Save the received file above.";
       directAccept.hidden = true;
@@ -593,26 +594,26 @@
       directPeer?.close();
     }
   });
-  socket.on("connect", () => {
+  if (socket) socket.on("connect", () => {
     statusPill.classList.add("online");
     statusText.textContent = "Live";
   });
-  socket.on("disconnect", () => {
+  if (socket) socket.on("disconnect", () => {
     statusPill.classList.remove("online");
     statusText.textContent = "Offline";
   });
 
-  socket.on("new_item", (item) => {
+  if (socket) socket.on("new_item", (item) => {
     prependItem(item);
     const label = item.category === "snippet" ? "New snippet" : item.category === "image" ? "New photo" : item.category === "video" ? "New video" : "New file";
     toast(`${label} received`);
   });
 
-  socket.on("items_deleted", (data) => {
+  if (socket) socket.on("items_deleted", (data) => {
     removeItemsByIds(data.ids || []);
   });
 
-  socket.on("items_cleared", () => {
+  if (socket) socket.on("items_cleared", () => {
     items = [];
     selected.clear();
     galleryEl.innerHTML = "";
@@ -629,4 +630,13 @@
     .catch(() => {
       toast("Couldn't load received files");
     });
+  if (!socket) {
+    statusText.textContent = "Live updates unavailable; checking periodically";
+    setInterval(() => fetch("/api/items").then((response) => response.json()).then((data) => {
+      if (data.length !== items.length || data.some((item, index) => item.id !== items[index]?.id)) {
+        items = data;
+        renderAll();
+      }
+    }).catch(() => {}), 4000);
+  }
 })();
