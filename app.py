@@ -79,7 +79,9 @@ def is_loopback_client():
     address = request.remote_addr or ""
     try:
         parsed = ipaddress.ip_address(address)
-        return parsed.is_loopback or (parsed.ipv4_mapped is not None and parsed.ipv4_mapped.is_loopback)
+        if parsed.is_loopback:
+            return True
+        return isinstance(parsed, ipaddress.IPv6Address) and parsed.ipv4_mapped is not None and parsed.ipv4_mapped.is_loopback
     except ValueError:
         return False
 
