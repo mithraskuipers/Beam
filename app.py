@@ -171,33 +171,21 @@ def write_password_hash(value):
     os.replace(temporary, AUTH_FILE)
 
 
-def configure_startup_password():
+def configure_startup_password(enable):
+    if not enable:
+        if AUTH_FILE.exists():
+            AUTH_FILE.unlink()
+        return
     if password_protection_enabled():
         try:
             password_hash()
         except RuntimeError as error:
             raise SystemExit(str(error)) from error
-        if sys.stdin.isatty():
-            print("\nA password hash from a previous run is saved in .beam_auth.json.")
-            print("The password itself is not stored. Remote devices will be asked to enter it.")
-            keep = input("Keep network password protection enabled? (Y/n): ").strip().lower()
-            if keep == "n":
-                AUTH_FILE.unlink()
-                print("Network password protection is turned off.\n")
-            else:
-                print("Keeping network password protection enabled.\n")
-        return
-    if not sys.stdin.isatty():
-        raise SystemExit("No password is configured. Start Beam from an interactive terminal to choose whether to enable password protection.")
-
-    print("\nOptional network password protection")
-    print("Without a password, anyone on your local network can use Beam.")
-    enable = input("Enable password protection before Beam starts? (y/N): ").strip().lower()
-    if enable != "y":
-        print("Starting Beam without a password.\n")
         return
     if URL_SCHEME != "https":
-        raise SystemExit("Password protection requires HTTPS. Restart Beam and enable HTTPS first.")
+        raise SystemExit("Password protection requires HTTPS.")
+    if not sys.stdin.isatty():
+        raise SystemExit("Set a password from an interactive terminal before enabling protection.")
 
     for _ in range(3):
         password = getpass.getpass("Set a password (at least 12 characters): ")
@@ -212,9 +200,40 @@ def configure_startup_password():
             print("The passwords do not match. Try again.\n")
             continue
         write_password_hash(password_hasher.hash(password))
-        print("Password protection is enabled.\n")
+        print("Password saved securely.\n")
         return
     raise SystemExit("Password was not set. Beam has not started.")
+
+
+def choose_startup_profile():
+    global AUTO_HTTPS, URL_SCHEME, TLS_CERT, TLS_KEY
+    if not sys.stdin.isatty() or TLS_CERT or TLS_KEY or AUTO_HTTPS:
+        return False, None
+    saved_password = password_protection_enabled()
+    default = "3" if saved_password else "1"
+    print("\nBeam setup")
+    print("Choose how devices connect:")
+    print("  1  Local network       HTTP; anyone on this network can connect")
+    print("  2  Encrypted            HTTPS; browser may show a certificate warning")
+    print("  3  Encrypted + password HTTPS; other devices must unlock Beam")
+    if saved_password:
+        print("\nA network password is saved. Choose 3 to keep using it.")
+    while True:
+        choice = input(f"\nSetup [{default}]: ").strip() or default
+        if choice in {"1", "2", "3"}:
+            break
+        print("Enter 1, 2, or 3.")
+    AUTO_HTTPS = choice in {"2", "3"}
+    URL_SCHEME = "https" if AUTO_HTTPS else "http"
+    fingerprint = None
+    if AUTO_HTTPS:
+        try:
+            TLS_CERT, TLS_KEY, fingerprint = create_local_tls_certificate()
+        except RuntimeError as error:
+            raise SystemExit(str(error)) from error
+    configure_startup_password(choice == "3")
+    print()
+    return True, fingerprint
 
 
 @app.before_request
@@ -655,36 +674,32 @@ def download_zip():
 
 if __name__ == "__main__":
     tls_fingerprint = None
-    if AUTO_HTTPS:
+    profile_selected, tls_fingerprint = choose_startup_profile()
+    if not profile_selected and AUTO_HTTPS:
         try:
             TLS_CERT, TLS_KEY, tls_fingerprint = create_local_tls_certificate()
         except RuntimeError as error:
             raise SystemExit(str(error)) from error
         URL_SCHEME = "https"
-    elif bool(TLS_CERT) != bool(TLS_KEY):
+    elif not profile_selected and bool(TLS_CERT) != bool(TLS_KEY):
         raise SystemExit("Set both BEAM_TLS_CERT and BEAM_TLS_KEY to enable HTTPS.")
-    elif TLS_CERT and (not Path(TLS_CERT).is_file() or not Path(TLS_KEY).is_file()):
+    elif not profile_selected and TLS_CERT and (not Path(TLS_CERT).is_file() or not Path(TLS_KEY).is_file()):
         raise SystemExit("The configured TLS certificate or private key file does not exist.")
 
-    configure_startup_password()
     if password_protection_enabled() and URL_SCHEME != "https":
-        raise SystemExit("Beam password protection is configured. Enable HTTPS when starting Beam, or turn off password protection at the startup prompt before using HTTP.")
+        raise SystemExit("Password protection needs HTTPS. Restart Beam and choose setup 2 or 3.")
     app.config["SESSION_COOKIE_SECURE"] = URL_SCHEME == "https"
     ip = get_lan_ip()
-    print("=" * 56)
-    print("  Beam is running")
-    print(f"  Home page:      {URL_SCHEME}://localhost:{PORT}/")
-    print(f"  Network page:   {URL_SCHEME}://{ip}:{PORT}/")
-    print(f"  Receive page:  {URL_SCHEME}://localhost:{PORT}/receive")
-    print(f"  Send page:     {URL_SCHEME}://{ip}:{PORT}/send")
+    print("\nBeam is ready")
+    print(f"  This computer  {URL_SCHEME}://localhost:{PORT}/")
+    print(f"  Other devices  {URL_SCHEME}://{ip}:{PORT}/")
     if TLS_CERT:
         print("  HTTPS is enabled. The local certificate is self-signed.")
         if tls_fingerprint:
             print(f"  Certificate SHA-256 fingerprint: {tls_fingerprint}")
         print("  Browser trust warnings can be expected until you trust this certificate on each device.")
         print("  TLS protects data in transit; received files remain unencrypted on this computer.")
-    print("  Press CTRL+C to stop.")
-    print("=" * 56)
+    print("  Press Ctrl+C to stop.\n")
     ssl_context = (TLS_CERT, TLS_KEY) if TLS_CERT and TLS_KEY else None
     threading.Timer(1.5, lambda: webbrowser.open(f"{URL_SCHEME}://localhost:{PORT}/")).start()
     socketio.run(app, host="0.0.0.0", port=PORT, debug=False, allow_unsafe_werkzeug=True, ssl_context=ssl_context)

@@ -19,7 +19,7 @@ Send files between devices on your local network from any browser. No cloud, no 
 
 ## Run
 
-Windows: double-click `start.bat`. It checks the configured Git upstream for new commits and asks before applying a safe fast-forward update. Local changes are preserved and prevent automatic updates. Then it creates a virtual environment, installs dependencies, asks whether to enable HTTPS, and asks whether to enable password protection before Beam starts listening. Set and confirm a new password in the terminal. Password protection is remembered between runs, and the terminal asks whether to keep it enabled. The browser opens the home page after startup configuration; with HTTPS disabled the address is `http://localhost:5050/`.
+Windows: double-click `start.bat`. It checks the configured Git upstream for new commits and asks before applying a safe fast-forward update. Local changes are preserved and prevent automatic updates. Then it creates a virtual environment, installs dependencies, and shows one setup menu: local network (HTTP), encrypted (HTTPS), or encrypted with a network password. The default is local network; when a password is already saved, the menu defaults to keeping that protected setup. If you choose password protection for the first time, set and confirm it in the terminal. Beam opens the home page after setup.
 
 Manual:
 
@@ -38,7 +38,7 @@ python app.py
 2. On the sending device, scan the home-page QR code or open the **Network page** address printed in the terminal. Do not use `localhost` on the sending device; that points back to itself. Choose **Send** on the Beam home page.
 3. Choose **Files** to send files, or **Text & code** to share a note or snippet. They appear on the receive page as they arrive.
    For files, leave **Send directly to a device** unchecked to use Beam's server inbox. Check it to negotiate a direct WebRTC connection; the receiver must keep the inbox open and accept. Direct files are not uploaded or saved by Beam, and Beam does not fall back to server upload if the connection fails.
-4. To require a password for network devices, choose **Y** for HTTPS and **Y** at the startup password prompt, then set and confirm a password in the terminal. The computer running Beam opens directly; other devices need the password. On later starts, choose whether to keep the saved protection enabled. You can also change the password from the home-page **Password protection** section.
+4. To require a password for network devices, choose setup **3**. Set and confirm the password in the terminal the first time. The computer running Beam opens directly; other devices need the password. On later starts, Beam defaults to the saved protected setup; choose **1** or **2** to turn password protection off.
 
 ## Notes
 

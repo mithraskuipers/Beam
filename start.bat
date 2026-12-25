@@ -48,16 +48,6 @@ if not exist "%VENV_DIR%\Scripts\python.exe" (
 
 set VENV_PY=%VENV_DIR%\Scripts\python.exe
 
-echo.
-echo Optional HTTPS transport encryption
-echo   Default: HTTP. Choose Y and Beam will create a local certificate automatically.
-echo   Browsers may show a certificate warning on this computer and each device.
-set "ENABLE_HTTPS="
-set /p "ENABLE_HTTPS=Enable HTTPS for this session? (y/N):"
-if /i "!ENABLE_HTTPS!"=="Y" (
-    set "BEAM_AUTO_HTTPS=1"
-)
-
 "%VENV_PY%" -m pip install --upgrade pip --quiet --disable-pip-version-check
 "%VENV_PY%" -m pip install -r "%~dp0requirements.txt" --quiet --disable-pip-version-check
 if errorlevel 1 (
@@ -70,8 +60,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo Starting Beam...
-echo   Closing this window stops the server.
+echo Launching Beam setup...
 echo.
 
 "%VENV_PY%" "%~dp0app.py"
