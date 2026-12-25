@@ -10,6 +10,7 @@ Send files between devices on your local network from any browser. No cloud, no 
 - Preview snippets, copy text or images, download singly, as a selection, or all at once as a zip
 - Home-page QR code that opens Beam on another device
 - Optional password protection for the whole service, using salted Argon2id hashes
+- Optional direct browser-to-browser file transfers using WebRTC data channels
 
 ## Requirements
 
@@ -36,11 +37,13 @@ python app.py
 1. On the device running Beam, open the home page and choose **Receive**.
 2. On the sending device, scan the home-page QR code or open the **Network page** address printed in the terminal. Do not use `localhost` on the sending device; that points back to itself. Choose **Send** on the Beam home page.
 3. Choose **Files** to send files, or **Text & code** to share a note or snippet. They appear on the receive page as they arrive.
+   For files, leave **Send directly to a device** unchecked to use Beam's server inbox. Check it to negotiate a direct WebRTC connection; the receiver must keep the inbox open and accept. Direct files are not uploaded or saved by Beam, and Beam does not fall back to server upload if the connection fails.
 4. To require a password for network devices, choose **Y** for HTTPS and **Y** at the startup password prompt, then set and confirm a password in the terminal. The computer running Beam opens directly; other devices need the password. On later starts, choose whether to keep the saved protection enabled. You can also change the password from the home-page **Password protection** section.
 
 ## Notes
 
 - Uploads are stored in `uploads/` (git-ignored).
+- Direct transfers require HTTPS in the browser and an open receiver page. WebRTC encrypts the data channel between browsers; Beam relays only connection setup messages and file names/sizes. A public STUN service helps devices find a route, but no TURN relay is configured, so restrictive networks may prevent a direct connection. Beam will report failure without uploading the files.
 - Beam does not impose a per-file upload size limit. Available disk space, network stability, and the operating system still constrain very large transfers.
 - Zip downloads are built in memory, so very large batches need enough free RAM.
 - The server listens on all interfaces on port 5050. Password protection is optional and requires HTTPS; without it, anyone who can reach the service can use it.

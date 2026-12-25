@@ -47,6 +47,11 @@
         <span class="btn btn-primary dropzone-action">Choose files</span>
       </button>
       <input type="file" id="fileInput" aria-label="Choose files to send" multiple hidden>
+      <label class="direct-option">
+        <input type="checkbox" id="directTransfer">
+        <span><strong>Send directly to a device</strong><small>Requires HTTPS and an open receiver page. Files bypass Beam’s upload storage; no server-upload fallback is used.</small></span>
+      </label>
+      <p class="direct-status" id="directStatus" role="status" aria-live="polite"></p>
     </section>
 
     <section class="snippet-panel" id="snippetPanel" role="tabpanel" aria-labelledby="snippetTab" hidden>

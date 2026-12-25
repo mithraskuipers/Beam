@@ -24,6 +24,10 @@
   </header>
 
   <main class="page" id="main">
+    <section class="direct-incoming" id="directIncoming" aria-labelledby="directTitle" hidden>
+      <div><h2 id="directTitle">Direct transfer request</h2><p id="directDescription"></p><p class="direct-status" id="directReceiverStatus" role="status" aria-live="polite"></p></div>
+      <div class="direct-incoming-actions"><button class="btn btn-primary" id="directAccept" type="button">Accept</button><button class="btn btn-ghost" id="directDecline" type="button">Decline</button></div>
+    </section>
     <section class="toolbar" aria-labelledby="inboxTitle">
       <div class="toolbar-left">
         <div>

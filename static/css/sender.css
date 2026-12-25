@@ -62,6 +62,13 @@
 .dropzone-text strong { font-size: 17px; font-weight: 650; }
 .dropzone-text span { color: var(--text-muted); font-size: 14px; line-height: 1.45; }
 .dropzone-action { pointer-events: none; }
+.direct-option { display: flex; align-items: flex-start; gap: 12px; margin-top: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); cursor: pointer; }
+.direct-option input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+.direct-option span { display: grid; gap: 4px; }
+.direct-option strong { font-size: 14px; }
+.direct-option small, .direct-status { color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+.direct-status:empty { display: none; }
+.direct-status { margin: 10px 0 0; }
 
 .snippet-panel {
   padding: clamp(18px, 4vw, 28px);

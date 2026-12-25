@@ -5,6 +5,11 @@
   const emptyState = document.getElementById("emptyState");
   const itemCountEl = document.getElementById("itemCount");
   const toastStack = document.getElementById("toastStack");
+  const directIncoming = document.getElementById("directIncoming");
+  const directDescription = document.getElementById("directDescription");
+  const directReceiverStatus = document.getElementById("directReceiverStatus");
+  const directAccept = document.getElementById("directAccept");
+  const directDecline = document.getElementById("directDecline");
 
   const statusPill = document.getElementById("statusPill");
   const statusText = document.getElementById("statusText");
@@ -488,6 +493,106 @@
   // ---------------------------------------------------------------- socket + initial load
 
   const socket = io({ transports: ["websocket", "polling"] });
+  let directRequest = null;
+  let directPeer = null;
+  let directFiles = [];
+  let receivingFile = null;
+  const pendingDirectCandidates = [];
+  socket.on("connect", () => socket.emit("direct:receiver_ready"));
+  socket.on("direct:incoming", (requestData) => {
+    directRequest = requestData;
+    directFiles = requestData.files || [];
+    directDescription.textContent = `${directFiles.length} file${directFiles.length === 1 ? "" : "s"} · ${directFiles.map((file) => file.name).join(", ")}`;
+    directIncoming.hidden = false;
+    directAccept.hidden = false;
+    directAccept.disabled = false;
+    directDecline.hidden = false;
+    directReceiverStatus.textContent = "Accept to receive directly. The files will not be saved on the Beam server.";
+  });
+  directAccept.addEventListener("click", () => {
+    if (!directRequest) return;
+    directPeer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+    directPeer.onicecandidate = (event) => { if (event.candidate) socket.emit("direct:signal", { id: directRequest.id, signal: { candidate: event.candidate } }); };
+    directPeer.ondatachannel = (event) => {
+      const channel = event.channel;
+      channel.binaryType = "arraybuffer";
+      channel.onmessage = (message) => {
+        if (typeof message.data === "string") {
+          const meta = JSON.parse(message.data);
+          if (meta.done) {
+            directReceiverStatus.textContent = "Direct transfer finished. Save the received file above.";
+            socket.emit("direct:finish", { id: directRequest.id });
+            return;
+          }
+          receivingFile = { ...meta, chunks: [], received: 0 };
+          directReceiverStatus.textContent = `Receiving ${meta.name}…`;
+          if (meta.size === 0) {
+            const emptyBlob = new Blob([], { type: meta.type || "application/octet-stream" });
+            const emptyLink = document.createElement("a");
+            emptyLink.className = "btn btn-primary direct-download";
+            emptyLink.href = URL.createObjectURL(emptyBlob);
+            emptyLink.download = meta.name;
+            emptyLink.textContent = `Save ${meta.name}`;
+            directIncoming.appendChild(emptyLink);
+            receivingFile = null;
+          }
+          return;
+        }
+        if (!receivingFile) return;
+        receivingFile.chunks.push(message.data);
+        receivingFile.received += message.data.byteLength;
+        if (receivingFile.received >= receivingFile.size) {
+          const blob = new Blob(receivingFile.chunks, { type: receivingFile.type || "application/octet-stream" });
+          const link = document.createElement("a");
+          link.className = "btn btn-primary direct-download";
+          link.href = URL.createObjectURL(blob);
+          link.download = receivingFile.name;
+          link.textContent = `Save ${receivingFile.name}`;
+          directIncoming.appendChild(link);
+          receivingFile = null;
+        }
+      };
+    };
+    directPeer.onconnectionstatechange = () => {
+      if (directPeer.connectionState === "connected") directReceiverStatus.textContent = "Direct connection established. Receiving peer to peer.";
+      if (["failed", "disconnected"].includes(directPeer.connectionState)) directReceiverStatus.textContent = "Direct connection failed. No server-upload fallback was used.";
+    };
+    directAccept.disabled = true;
+    directReceiverStatus.textContent = "Connecting directly…";
+    socket.emit("direct:accept", { id: directRequest.id });
+  });
+  directDecline.addEventListener("click", () => {
+    if (directRequest) socket.emit("direct:decline", { id: directRequest.id });
+    directIncoming.hidden = true;
+    directRequest = null;
+  });
+  socket.on("direct:signal", async (data) => {
+    if (!directRequest || data.id !== directRequest.id || !directPeer) return;
+    try {
+      if (data.signal.candidate) {
+        if (directPeer.remoteDescription) await directPeer.addIceCandidate(data.signal.candidate);
+        else pendingDirectCandidates.push(data.signal.candidate);
+      }
+      if (data.signal.description) {
+        await directPeer.setRemoteDescription(data.signal.description);
+        while (pendingDirectCandidates.length) await directPeer.addIceCandidate(pendingDirectCandidates.shift());
+        if (data.signal.description.type === "offer") {
+          await directPeer.setLocalDescription(await directPeer.createAnswer());
+          socket.emit("direct:signal", { id: data.id, signal: { description: directPeer.localDescription } });
+        }
+      }
+    } catch (error) {
+      directReceiverStatus.textContent = "Could not establish a direct connection. No server-upload fallback was used.";
+    }
+  });
+  socket.on("direct:finished", (data) => {
+      if (directRequest && data.id === directRequest.id) {
+      directReceiverStatus.textContent = "Direct transfer finished. Save the received file above.";
+      directAccept.hidden = true;
+      directDecline.hidden = true;
+      directPeer?.close();
+    }
+  });
   socket.on("connect", () => {
     statusPill.classList.add("online");
     statusText.textContent = "Live";

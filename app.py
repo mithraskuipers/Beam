@@ -18,7 +18,7 @@ from uuid import uuid4
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from flask import Flask, jsonify, redirect, render_template, request, send_file, send_from_directory, session, url_for
-from flask_socketio import SocketIO
+from flask_socketio import SocketIO, emit, join_room
 from werkzeug.utils import secure_filename
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -51,11 +51,86 @@ socketio = SocketIO(
     async_mode="threading",
 )
 
+direct_transfers = {}
+direct_receivers = set()
+
 
 @socketio.on("connect")
 def authorize_socket_connection(auth=None):
     if password_protection_enabled() and not session.get("beam_authenticated"):
         return False
+
+
+@socketio.on("direct:receiver_ready")
+def direct_receiver_ready():
+    direct_receivers.add(request.sid)
+    join_room("direct_receivers")
+
+
+@socketio.on("direct:start")
+def direct_start(data):
+    if not isinstance(data, dict):
+        return
+    transfer_id = data.get("id")
+    files = data.get("files")
+    if not isinstance(transfer_id, str) or len(transfer_id) > 80 or transfer_id in direct_transfers or not isinstance(files, list) or not files or len(files) > 100:
+        return
+    if any(not isinstance(file, dict) or not isinstance(file.get("name"), str) or len(file["name"]) > 500 or not isinstance(file.get("size"), int) or file["size"] < 0 for file in files):
+        return
+    direct_transfers[transfer_id] = {"sender": request.sid, "receiver": None}
+    emit("direct:incoming", {"id": transfer_id, "files": files}, room="direct_receivers", include_self=False)
+
+
+@socketio.on("direct:accept")
+def direct_accept(data):
+    transfer = direct_transfers.get((data or {}).get("id")) if isinstance(data, dict) else None
+    if not transfer or transfer["receiver"] is not None or request.sid not in direct_receivers:
+        return
+    transfer["receiver"] = request.sid
+    socketio.emit("direct:accepted", {"id": data["id"], "peer": request.sid}, to=transfer["sender"])
+
+
+@socketio.on("direct:decline")
+def direct_decline(data):
+    transfer_id = data.get("id") if isinstance(data, dict) else None
+    transfer = direct_transfers.get(transfer_id)
+    if transfer and transfer["receiver"] is None and request.sid in direct_receivers:
+        socketio.emit("direct:declined", {"id": transfer_id}, to=transfer["sender"])
+
+
+@socketio.on("direct:signal")
+def direct_signal(data):
+    if not isinstance(data, dict):
+        return
+    transfer = direct_transfers.get(data.get("id"))
+    if not transfer or request.sid not in {transfer["sender"], transfer["receiver"]} or not transfer["receiver"]:
+        return
+    peer = transfer["receiver"] if request.sid == transfer["sender"] else transfer["sender"]
+    signal = data.get("signal")
+    if isinstance(signal, dict):
+        socketio.emit("direct:signal", {"id": data["id"], "signal": signal}, to=peer)
+
+
+@socketio.on("direct:finish")
+def direct_finish(data):
+    transfer_id = data.get("id") if isinstance(data, dict) else None
+    transfer = direct_transfers.get(transfer_id)
+    if transfer and request.sid in {transfer["sender"], transfer["receiver"]}:
+        direct_transfers.pop(transfer_id, None)
+        peer = transfer["receiver"] if request.sid == transfer["sender"] else transfer["sender"]
+        if peer:
+            socketio.emit("direct:finished", {"id": transfer_id}, to=peer)
+
+
+@socketio.on("disconnect")
+def direct_client_disconnected():
+    direct_receivers.discard(request.sid)
+    for transfer_id, transfer in list(direct_transfers.items()):
+        if request.sid in {transfer["sender"], transfer["receiver"]}:
+            direct_transfers.pop(transfer_id, None)
+            peer = transfer["receiver"] if request.sid == transfer["sender"] else transfer["sender"]
+            if peer:
+                socketio.emit("direct:finished", {"id": transfer_id}, to=peer)
 
 
 def password_hash():

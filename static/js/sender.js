@@ -15,10 +15,16 @@
   const snippetLanguage = document.getElementById("snippetLanguage");
   const snippetCount = document.getElementById("snippetCount");
   const sendSnippetBtn = document.getElementById("sendSnippetBtn");
+  const directTransfer = document.getElementById("directTransfer");
+  const directStatus = document.getElementById("directStatus");
 
   const statusPill = document.getElementById("statusPill");
   const statusText = document.getElementById("statusText");
   const toastStack = document.getElementById("toastStack");
+  if (!window.isSecureContext || !window.RTCPeerConnection) {
+    directTransfer.disabled = true;
+    directStatus.textContent = "Direct transfer needs HTTPS. Enable HTTPS when Beam starts, then reopen this page.";
+  }
 
   // ---------------------------------------------------------------- toasts
 
@@ -123,7 +129,7 @@
 
   dropzone.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", () => {
-    Array.from(fileInput.files).forEach(uploadFile);
+    sendFiles(Array.from(fileInput.files));
     fileInput.value = "";
   });
 
@@ -141,7 +147,7 @@
   );
   dropzone.addEventListener("drop", (e) => {
     const files = e.dataTransfer && e.dataTransfer.files;
-    if (files) Array.from(files).forEach(uploadFile);
+    if (files) sendFiles(Array.from(files));
   });
 
   // ---------------------------------------------------------------- upload
@@ -160,6 +166,84 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
   const errorSvg =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+  function sendFiles(files) {
+    if (directTransfer.checked) startDirectTransfer(files);
+    else files.forEach(uploadFile);
+  }
+
+  function startDirectTransfer(files) {
+    if (!files.length) return;
+    if (!window.isSecureContext || !window.RTCPeerConnection) {
+      toast("Direct transfer requires HTTPS. Enable HTTPS in Beam and reopen this page.");
+      return;
+    }
+    const id = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const rows = files.map((file) => {
+      const row = document.createElement("div");
+      row.className = "queue-item";
+      row.innerHTML = '<div class="queue-info"><div class="queue-name"></div><div class="queue-file-size"></div><div class="queue-bar-track"><div class="queue-bar-fill"></div></div></div><div class="queue-status" role="status">Waiting</div>';
+      row.querySelector(".queue-name").textContent = file.name;
+      row.querySelector(".queue-file-size").textContent = formatFileSize(file.size);
+      queueEl.prepend(row);
+      queueSection.hidden = false;
+      return { file, row };
+    });
+    const fail = (message) => {
+      rows.forEach(({ row }) => { row.classList.add("error"); row.querySelector(".queue-status").textContent = "Failed"; });
+      directStatus.textContent = message;
+      socket.emit("direct:finish", { id });
+    };
+    directStatus.textContent = "Waiting for a receiver to accept…";
+    socket.emit("direct:start", { id, files: files.map((file) => ({ name: file.name, size: file.size, type: file.type })) });
+    const timeout = setTimeout(() => fail("Could not connect directly. Keep both Beam pages open and try again."), 30000);
+    socket.on("direct:accepted", async (data) => {
+      if (data.id !== id) return;
+      clearTimeout(timeout);
+      const peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+      const pendingCandidates = [];
+      const channel = peer.createDataChannel("beam-files");
+      peer.onicecandidate = (event) => { if (event.candidate) socket.emit("direct:signal", { id, signal: { candidate: event.candidate } }); };
+      socket.on("direct:signal", async (signalData) => {
+        if (signalData.id !== id) return;
+        if (signalData.signal.candidate) {
+          if (peer.remoteDescription) await peer.addIceCandidate(signalData.signal.candidate);
+          else pendingCandidates.push(signalData.signal.candidate);
+        }
+        if (signalData.signal.description) {
+          await peer.setRemoteDescription(signalData.signal.description);
+          while (pendingCandidates.length) await peer.addIceCandidate(pendingCandidates.shift());
+        }
+      });
+      channel.bufferedAmountLowThreshold = 256 * 1024;
+      const waitForBuffer = () => channel.bufferedAmount < 1024 * 1024 ? Promise.resolve() : new Promise((resolve) => channel.addEventListener("bufferedamountlow", resolve, { once: true }));
+      channel.onopen = async () => {
+        directStatus.textContent = "Direct connection established. Sending peer to peer.";
+        for (const [index, { file, row }] of rows.entries()) {
+          channel.send(JSON.stringify({ index, name: file.name, size: file.size, type: file.type }));
+          let sent = 0;
+          while (sent < file.size) {
+            await waitForBuffer();
+            const chunk = await file.slice(sent, sent + 16 * 1024).arrayBuffer();
+            channel.send(chunk);
+            sent += chunk.byteLength;
+            row.querySelector(".queue-bar-fill").style.width = `${Math.round((sent / file.size) * 100)}%`;
+          }
+          row.classList.add("done");
+          row.querySelector(".queue-status").textContent = "Sent directly";
+        }
+        channel.send(JSON.stringify({ done: true }));
+        directStatus.textContent = "Files sent directly. Waiting for the receiver to confirm they arrived.";
+      };
+      peer.onconnectionstatechange = () => {
+        if (["failed", "disconnected"].includes(peer.connectionState)) fail("The direct connection was interrupted. No server-upload fallback was used.");
+      };
+      await peer.setLocalDescription(await peer.createOffer());
+      socket.emit("direct:signal", { id, signal: { description: peer.localDescription } });
+    });
+    socket.on("direct:declined", (data) => { if (data.id === id) { clearTimeout(timeout); fail("The receiver declined the transfer."); } });
+    socket.on("direct:finished", (data) => { if (data.id === id) { directStatus.textContent = "Direct transfer complete. Beam did not store these files."; } });
+  }
 
   function uploadFile(file) {
     queueSection.hidden = false;
